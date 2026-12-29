@@ -1,0 +1,2 @@
+# The stones of a wall, fainter than the ink and gone where one is a pixel.
+surface stones planks 27 14 1  steps 0 -1  fade 0.5 1

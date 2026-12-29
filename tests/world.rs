@@ -1,0 +1,110 @@
+//! The game: its assets folder is its asset list, the view goes where it is sent and
+//! never into a house, and the hamlet is all there and all seen.
+
+use std::path::Path;
+
+use engine::assets::{Assets, check_folder};
+use engine::parts::check_gpu;
+use engine::prelude::*;
+use engine::seen;
+use inkstead::{LAND, Tuning, World};
+
+#[test]
+fn the_assets_folder_is_the_asset_list_and_it_loads() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    if let Err(problems) = check_folder(&folder, World::ASSETS) {
+        panic!("assets:\n{problems}");
+    }
+}
+
+fn after(seed: u64, script: &str) -> World {
+    let script = Script::parse_for::<World>(script).expect("a valid inline script");
+    let run = Run::<World>::new(seed, Tuning::default(), script);
+    let mut runner = run.runner();
+    runner.run_to(run.end());
+    runner.into_state()
+}
+
+#[test]
+fn a_script_moves_turns_and_zooms_the_view() {
+    let start = after(1, "wait:1").view;
+    let moved = after(1, "right+up:30").view;
+    let (ahead, right) = start.ways();
+    assert!((moved.at - start.at).dot(ahead) > 50.0, "{moved:?}");
+    assert!((moved.at - start.at).dot(right) > 50.0, "{moved:?}");
+    assert_eq!((moved.around, moved.zoom), (start.around, start.zoom));
+
+    assert!(after(1, "turn_right:10").view.around > start.around);
+    // Past the whole turn it goes on from the other end.
+    assert!(after(1, "turn_left:60").view.around > 0.8);
+
+    assert!(after(1, "zoom_in:20").view.zoom < start.zoom);
+    assert!(after(1, "wheel_up:2").view.zoom < start.zoom);
+    assert!(after(1, "wheel_down:2").view.zoom > start.zoom);
+    assert_eq!(after(1, "zoom_in:200").view.zoom, 0.0);
+    assert_eq!(after(1, "zoom_out:200").view.zoom, 1.0);
+}
+
+#[test]
+fn the_view_stays_over_the_land() {
+    let view = after(1, "zoom_out+right:400").view;
+    assert!(view.at.x.abs() == LAND || view.at.y.abs() == LAND, "{view:?}");
+}
+
+/// Else the camera would be inside a house.
+#[test]
+fn the_camera_is_over_every_roof_at_its_nearest() {
+    let world = after(1, "zoom_in:200");
+    let assets = Assets::of::<World>().expect("the assets load");
+    let highest = assets
+        .meshes()
+        .filter(|mesh| ["tiled", "slated", "thatched"].iter().any(|kind| mesh.name().starts_with(kind)))
+        .flat_map(|mesh| mesh.corners().to_vec())
+        .fold(0.0, |high: f32, corner| high.max(corner.height));
+    assert!(highest > 250.0, "a house is {highest} high");
+    let largest = world.town.houses.iter().fold(1.1, |large: f32, house| large.max(house.scale));
+    let eye = world.view.camera(&world.tuning).from.z;
+    assert!(eye > highest * largest + 20.0, "the eye is at {eye}, a roof at {}", highest * largest);
+}
+
+#[test]
+fn a_hamlet_has_seven_houses_and_no_two_neighbors_of_a_kind() {
+    for seed in 1..=50 {
+        let town = World::new(seed, Tuning::default()).town;
+        assert_eq!((town.houses.len(), town.trees.len()), (7, 8), "seed {seed}");
+        for pair in town.houses.windows(2) {
+            let side_by_side = pair[1].id == pair[0].id + 1 && pair[1].id != 4;
+            assert!(!side_by_side || pair[0].kind != pair[1].kind, "seed {seed}: {pair:?}");
+        }
+    }
+    let of = |seed| World::new(seed, Tuning::default()).town;
+    assert_eq!(of(3), of(3));
+    assert_ne!(of(3), of(4));
+}
+
+#[test]
+fn every_house_is_seen_from_where_the_game_begins() {
+    let world = after(1, "wait:1");
+    let seen = seen(&world);
+    for house in &world.town.houses {
+        let row = seen.tag("house", house.id).expect("it is drawn");
+        assert!(row.seen > 1000, "house {}: {} pixels", house.id, row.seen);
+    }
+}
+
+/// A game in 3D is drawn by the GPU in its window. Once the game has scenes,
+/// give the script what brings each kind of screen up.
+#[test]
+fn every_frame_with_a_scene_is_drawn_on_the_gpu() {
+    let script = Script::parse_for::<World>("wait:30 right:30 zoom_in:80 turn_left:30 zoom_out:150").expect("a valid script");
+    let run = Run::<World>::new(1, Tuning::default(), script);
+    let mut runner = run.runner();
+    for frame in 0..=run.end() {
+        runner.run_to(frame);
+        let mut list = DrawList::new();
+        runner.state().draw(&mut list);
+        if let Err(why) = check_gpu::<World>(&list) {
+            panic!("frame {frame}: {why}");
+        }
+    }
+}

@@ -1,0 +1,41 @@
+# The pigments of the page, thin washes with none of them bright: KEY NAME #rrggbb.
+# The leaves, the green and the lane are in no ramp, so a light moves them less.
+I ink      #33211a
+q tile_0   #7a4435
+r tile_1   #9d5d49
+t tile     #bb7459
+T tile_3   #cb8a6c
+m slate_0  #565661
+n slate_1  #73747f
+l slate    #8d8f9b
+L slate_3  #a5a8b1
+i hay_0    #8b6e3b
+j hay_1    #ac9150
+h hay      #c9ad63
+k hay_3    #dcc685
+M lime_0   #bd9a70
+o lime_1   #dcbf92
+p lime     #f1dfb9
+P lime_3   #faf0d9
+2 stone_0  #8d8379
+3 stone_1  #b5aba0
+s stone    #d5ccc0
+4 stone_3  #ebe4d9
+u wood_0   #4c3326
+v wood_1   #6c4b38
+w wood     #8a6650
+x wood_3   #a9866a
+e leaf_0   #335a37
+f leaf_1   #568750
+g leaf     #79a35a
+G green    #a9bd74
+R lane     #ecd9b0
+B glass_0  #3f4a78
+b glass    #7d8dbd
+ramp tile q r t T
+ramp slate m n l L
+ramp hay i j h k
+ramp lime M o p P
+ramp stone 2 3 s 4
+ramp wood u v w x
+ramp glass B b
