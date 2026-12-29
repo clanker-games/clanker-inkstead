@@ -1,0 +1,244 @@
+//! What houses are: that each is made of shapes there are, within the ground it says it
+//! covers, that hardly two homes are the same, and that the great buildings are few.
+
+use std::collections::BTreeSet;
+
+use engine::assets::Assets;
+use engine::prelude::*;
+use inkstead::curve::Curve;
+use inkstead::homes::{DEEP, DEEP_WING, FRONTS, Home, Kind, Room, Shape, Side};
+use inkstead::house_view::{parts, shape};
+use inkstead::shapes::SHAPES;
+use inkstead::roads::{RoadSize, plan_along};
+use inkstead::town::{GROWING, House, Town};
+use inkstead::{Tuning, World};
+
+/// Every building that is always the same, and homes for all kinds of room, each with
+/// an id.
+pub fn kinds() -> Vec<(Kind, u32)> {
+    let mut rng = Rng::new(4);
+    let mut all = Vec::new();
+    for id in 0..1500 {
+        let room = Room {
+            wide: FRONTS[rng.index(3)],
+            deep: [DEEP, DEEP_WING][rng.index(2)],
+            size: RoadSize::ALL[rng.index(3)],
+            corner: [None, None, Some(Side::Left), Some(Side::Right)][rng.index(4)],
+        };
+        all.push((Kind::choose(&room, 100, |_| 0, &mut rng), id));
+        all.push((Kind::choose(&room, 5, |_| 9, &mut rng), id));
+    }
+    all
+}
+
+/// The least and the most of the places of a house's corners, in its own frame.
+pub fn bounds(assets: &Assets, kind: Kind, id: u32) -> (Vec3, Vec3) {
+    let (mut low, mut high) = (vec3(9e9, 9e9, 9e9), vec3(-9e9, -9e9, -9e9));
+    for part in parts(kind, id) {
+        // The sails are told by the ground they need as they turn.
+        if part.shape == "sails" {
+            continue;
+        }
+        let shape = shape(&part.shape).unwrap_or_else(|| panic!("{kind:?} has no shape {}", part.shape));
+        for name in shape.plain.iter().chain(shape.stone).chain(shape.skin) {
+            for corner in assets.mesh(name).expect("a mesh of the assets").corners() {
+                let at = part.at + part.turn.apply(vec3(corner.x, corner.y, corner.height));
+                low = vec3(low.x.min(at.x), low.y.min(at.y), low.z.min(at.z));
+                high = vec3(high.x.max(at.x), high.y.max(at.y), high.z.max(at.z));
+            }
+        }
+    }
+    (low, high)
+}
+
+#[test]
+fn every_house_is_within_the_ground_it_covers() {
+    let assets = Assets::of::<World>().expect("the assets load");
+    for (kind, id) in kinds() {
+        let (low, high) = bounds(assets, kind, id);
+        let half = kind.half();
+        // Eaves by the side of the next house's may cross a little, a turret is where no
+        // house is next, and a sign hangs out to the side of the road.
+        let over = (-half.x - low.x).max(high.x - half.x).max(-half.y - low.y).max(high.y - half.y - 2.0);
+        assert!(over < 10.0, "{kind:?} {id} is {over} over: {low:?} to {high:?}");
+        assert!(low.z > -30.0 && high.z < kind.high() + 45.0, "{kind:?}: {low:?} to {high:?}");
+    }
+}
+
+#[test]
+fn hardly_two_homes_are_the_same() {
+    let homes: Vec<(Kind, u32)> =
+        kinds().into_iter().filter(|(kind, _)| matches!(kind, Kind::Home(_))).take(1000).collect();
+    let looks: BTreeSet<String> = homes.iter().map(|&(kind, id)| format!("{:?}", parts(kind, id))).collect();
+    assert!(looks.len() > 930, "{} looks of {} homes", looks.len(), homes.len());
+    // And one is the same in every frame.
+    let (kind, id) = homes[7];
+    assert_eq!(parts(kind, id), parts(kind, id));
+}
+
+/// By the room: a narrow plot has no wide house, no wing without the depth for one, and
+/// no straw on a tower.
+#[test]
+fn a_home_goes_by_its_room() {
+    let mut rng = Rng::new(9);
+    for (place, &wide) in FRONTS.iter().enumerate() {
+        for deep in [DEEP, DEEP_WING] {
+            let mut wings = 0;
+            for _ in 0..300 {
+                let room = Room {
+                    wide,
+                    deep,
+                    size: RoadSize::Lane,
+                    corner: None,
+                };
+                let kind = Kind::choose(&room, 5, |_| 9, &mut rng);
+                let half = kind.half();
+                assert!(half.x * 2.0 <= wide && half.y * 2.0 <= deep + 1.0, "{kind:?} in {room:?}");
+                let Kind::Home(home) = kind else { continue };
+                let Home { width, floors, wing, lean_to, .. } = home;
+                assert_eq!(usize::from(width) + usize::from(lean_to.is_some()), place);
+                assert!((1..=3).contains(&floors) && !(floors == 3 && home.cover.is_straw()));
+                assert!(home.shape != Shape::Hip || width > 0);
+                wings += usize::from(wing);
+            }
+            assert_eq!(wings > 0, deep == DEEP_WING);
+        }
+    }
+}
+
+#[test]
+fn a_town_has_few_great_buildings_and_many_homes() {
+    let tuning = Tuning {
+        house_every: 0.0,
+        ..Tuning::default()
+    };
+    let mut rng = Rng::new(6);
+    let mut town = Town::hamlet(&mut rng, &tuning);
+    for (k, size) in [RoadSize::Street, RoadSize::Lane, RoadSize::Path, RoadSize::Path].into_iter().enumerate() {
+        let y = -1700.0 + 900.0 * k as f32 + if k > 1 { 300.0 } else { 0.0 };
+        let line = Curve::straight(vec2(-1600.0, y), vec2(1600.0, y));
+        let plan = plan_along(&town.roads, size, tuning.road(size).width, line);
+        assert_eq!(plan.refusal, None, "{size:?}");
+        town.lay(&plan, &mut Vec::new());
+        for _ in 0..200 {
+            town.step(&tuning, &mut rng, &mut Vec::new());
+        }
+    }
+    let count = |kind: Kind| town.houses.iter().filter(|house| house.kind == kind).count();
+    let homes = town.houses.iter().filter(|house| matches!(house.kind, Kind::Home(_))).count();
+    let all = town.houses.len();
+    assert!(all > 60 && homes * 3 > all, "{homes} of {all}");
+    let great = (count(Kind::Guildhall), count(Kind::Chapel));
+    assert!(great.0 == 1 && (1..=2).contains(&great.1), "{great:?} of {all}");
+    assert!((1..=6).contains(&count(Kind::Windmill)), "{} mills", count(Kind::Windmill));
+}
+
+/// Else a part that lost a mesh is only missed by eye, and one no home has is taken to
+/// be in the game.
+#[test]
+fn every_mesh_of_a_house_is_in_one_shape_and_every_shape_is_in_some_house() {
+    let assets = Assets::of::<World>().expect("the assets load");
+    let mut told = Vec::new();
+    for shape in SHAPES {
+        for (meshes, end) in [(shape.plain, ""), (shape.stone, "_stone"), (shape.skin, "_skin")] {
+            for (k, mesh) in meshes.iter().enumerate() {
+                let one = format!("{}{end}", shape.name);
+                assert!(*mesh == one || *mesh == format!("{one}_{k}"), "{mesh} is in {}", shape.name);
+                told.push(mesh.to_string());
+            }
+        }
+    }
+    told.sort();
+    let of_a_house = |name: &&str| {
+        let file = &assets.mesh_place(name).expect("its file").file;
+        !["tree.mesh", "ground.mesh"].contains(&file.as_str())
+    };
+    let mut there: Vec<String> =
+        assets.meshes().map(|mesh| mesh.name()).filter(of_a_house).map(str::to_string).collect();
+    there.sort();
+    assert_eq!(told, there);
+
+    // Each with a few ids, for what comes with one in many.
+    let placed: BTreeSet<String> = (kinds().into_iter())
+        .flat_map(|(kind, id)| (0..8).flat_map(move |more| parts(kind, id + 5000 * more)))
+        .map(|part| part.shape)
+        .collect();
+    let idle: Vec<&str> = SHAPES.iter().map(|shape| shape.name).filter(|&name| !placed.contains(name)).collect();
+    assert!(idle.is_empty(), "in no house: {idle:?}");
+}
+
+/// The meshes a house is drawn with, each with its scale and whether it has stones and a
+/// shadow.
+fn drawn(kind: Kind, id: u32, age: u32) -> Vec<(&'static str, f32, bool, bool)> {
+    let mut town = World::new(1, Tuning::default()).town;
+    town.houses = vec![House { id, kind, at: Vec2::ZERO, facing: 0.0, scale: 1.0, age }];
+    let mut list = DrawList::new();
+    inkstead::house_view::draw(&town, &mut list);
+    let mut all: Vec<_> = (list.tagged("house"))
+        .map(|command| match command.op {
+            Op::Solid { name, scale, dress, .. } => (name, scale, dress.surface.is_some(), !dress.no_shadow),
+            _ => panic!("{command:?}"),
+        })
+        .collect();
+    all.sort_by(|a, b| a.0.cmp(b.0));
+    all
+}
+
+#[test]
+fn a_house_is_drawn_with_all_its_meshes_and_grows_to_its_size() {
+    for (kind, id) in kinds().into_iter().take(600) {
+        let mut wanted = Vec::new();
+        let parts = parts(kind, id);
+        for part in &parts {
+            let shape = shape(&part.shape).expect("a shape there is");
+            let line = part.shape.starts_with("wing_joint") || part.shape.starts_with("wing_valley");
+            wanted.extend(shape.plain.iter().map(|&mesh| (mesh, 1.0, false, !line)));
+            wanted.extend(shape.stone.iter().map(|&mesh| (mesh, 1.0, true, true)));
+            // One for each slope of a roof.
+            wanted.extend(shape.skin.iter().flat_map(|&mesh| [(mesh, 1.0, false, false); 2]));
+        }
+        wanted.sort_by(|a, b| a.0.cmp(b.0));
+        assert_eq!(drawn(kind, id, GROWING), wanted, "{kind:?} {id}");
+        assert!(drawn(kind, id, 0).iter().all(|one| one.1 < 0.2));
+
+        let Kind::Home(home) = kind else { continue };
+        let has = |start: &str| parts.iter().any(|part| part.shape.starts_with(start));
+        assert_eq!(has("wing_"), home.wing, "{home:?}");
+        assert_eq!(has("leanto") || has("stair"), home.lean_to.is_some(), "{home:?}");
+        assert!(!has("turret") || home.corner.is_some() && home.floors > 1 && !home.cover.is_straw());
+    }
+}
+
+/// A turret stands by the other road, and a lean-to away from it.
+#[test]
+fn a_home_at_a_corner_has_its_turret_by_the_other_road() {
+    let tuning = Tuning { house_every: 0.0, ..Tuning::default() };
+    let mut corners = 0;
+    for seed in 1..=3 {
+        let mut rng = Rng::new(seed);
+        let mut town = Town::hamlet(&mut rng, &tuning);
+        for (far, size) in [(-1500.0, RoadSize::Path), (-800.0, RoadSize::Lane), (700.0, RoadSize::Street)] {
+            let askew = far + 37.0 * seed as f32;
+            for (from, to) in [(vec2(-1700.0, far), vec2(1700.0, far)), (vec2(askew, -1700.0), vec2(far, 1700.0))] {
+                let plan = plan_along(&town.roads, size, tuning.road(size).width, Curve::straight(from, to));
+                assert_eq!(plan.refusal, None, "{from:?}");
+                town.lay(&plan, &mut Vec::new());
+            }
+        }
+        while !town.full {
+            town.step(&tuning, &mut rng, &mut Vec::new());
+        }
+        for house in &town.houses {
+            let Kind::Home(home) = house.kind else { continue };
+            let Some(side) = home.corner else { continue };
+            corners += 1;
+            assert_ne!(home.lean_to, Some(side), "{house:?}");
+            let aside = Vec2::from_angle(house.facing) * side.sign();
+            let half = house.slab().half;
+            let at = house.at + house.front() * (half.y - 60.0) + aside * (half.x + 45.0);
+            let by = town.roads.iter().any(|road| road.line().off(at) < road.width / 2.0 + 5.0);
+            assert!(by, "seed {seed}: no road by the corner of {house:?}");
+        }
+    }
+    assert!(corners > 10, "{corners} corners");
+}

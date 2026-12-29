@@ -6,13 +6,25 @@
 // What is made is a file that is kept, and no game's state.
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
+mod barn;
+mod chapel;
+mod cottage;
+mod extras;
+mod guildhall;
 mod houses;
 mod kit;
+mod parts;
+mod roofs;
+mod shop;
+mod townhouse;
+mod walls;
+mod windmill;
 
+use std::collections::BTreeMap;
 use std::f64::consts::{PI, TAU};
 use std::path::Path;
 
-use houses::{KINDS, house};
+use houses::{House, KINDS, house};
 use kit::*;
 
 /// How far round a clump is before it is scaled.
@@ -232,32 +244,88 @@ fn ground() -> String {
     text
 }
 
+/// The meshes of each shape: the plain ones, those with a surface of stones, and those
+/// on one slope of its roof.
+#[derive(Default)]
+struct Shapes(BTreeMap<String, [Vec<String>; 3]>);
+
+impl Shapes {
+    /// Writes a part of a shape, which its name tells: NAME_stone takes stones, NAME_skin
+    /// lies on one slope, and NAME is all else.
+    fn write(&mut self, name: &str, sheet: &Sheet, text: &mut String) {
+        if sheet.0.is_empty() {
+            return;
+        }
+        let before = text.len();
+        write(name, sheet, text);
+        let (shape, part) = match (name.strip_suffix("_stone"), name.strip_suffix("_skin")) {
+            (Some(shape), _) => (shape, 1),
+            (_, Some(shape)) => (shape, 2),
+            _ => (name, 0),
+        };
+        let meshes = text[before..].lines().filter_map(|line| line.strip_prefix("solid "));
+        self.0.entry(shape.to_string()).or_default()[part].extend(meshes.map(str::to_string));
+    }
+
+    fn building(&mut self, name: &str, mut it: House, stone: bool) -> String {
+        let mut text = String::new();
+        if stone {
+            self.write(&format!("{name}_stone"), &it.base, &mut text);
+        } else {
+            it.base.0.append(&mut it.rest.0);
+            it.rest = it.base;
+        }
+        self.write(&format!("{name}_skin"), &it.skin, &mut text);
+        self.write(name, &it.rest, &mut text);
+        text
+    }
+}
+
 fn main() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
-    let save = |name: &str, about: &str, text: &str| {
-        let path = folder.join(name);
-        let head = "# Written by `cargo run -q --example meshes`.";
-        if let Err(error) = std::fs::write(&path, format!("# {about}\n{head}\n{text}")) {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let put = |path: &Path, text: &str| {
+        if let Err(error) = std::fs::write(path, text) {
             eprintln!("{}: {error}", path.display());
             std::process::exit(1);
         }
+    };
+    let save = |name: &str, about: &str, text: &str| {
+        let head = "# Written by `cargo run -q --example meshes`.";
+        put(&root.join("assets").join(name), &format!("# {about}\n{head}\n{text}"));
         println!(
             "{name}: {} KB, {} lines",
             text.len() / 1000,
             text.lines().count()
         );
     };
-    for kind in &KINDS {
-        let it = house(kind);
+    let mut all = Shapes::default();
+    let plain = KINDS.iter().map(|kind| (kind.name, house(kind), kind.base.0 == 's'));
+    let great = [
+        (guildhall::NAME, guildhall::building()),
+        (townhouse::NAME, townhouse::building()),
+        (chapel::NAME, chapel::building()),
+        (shop::NAME, shop::building()),
+        (cottage::NAME, cottage::building()),
+        (barn::NAME, barn::building()),
+        (windmill::NAME, windmill::building()),
+    ];
+    for (name, it, stone) in plain.chain(great.map(|(name, it)| (name, it, true))) {
+        let mut text = all.building(name, it, stone);
+        if name == windmill::NAME {
+            all.write("sails", &windmill::sails(), &mut text);
+        }
+        save(&format!("{name}.mesh"), "A building, its front to +y.", &text);
+    }
+    for (name, about, parts) in [
+        ("kit_walls.mesh", "The floors of homes.", walls::parts()),
+        ("kit_roofs.mesh", "Roofs, their ends, dormers and chimneys.", roofs::parts()),
+        ("kit_extras.mesh", "What homes have besides.", extras::parts()),
+    ] {
         let mut text = String::new();
-        write(&format!("{}_base", kind.name), &it.base, &mut text);
-        write(&format!("{}_skin", kind.name), &it.skin, &mut text);
-        write(&format!("{}_rest", kind.name), &it.rest, &mut text);
-        save(
-            &format!("{}.mesh", kind.name),
-            "A house, its front to +y.",
-            &text,
-        );
+        for (name, sheet) in &parts {
+            all.write(name, sheet, &mut text);
+        }
+        save(name, about, &text);
     }
     save(
         "tree.mesh",
@@ -269,4 +337,27 @@ fn main() {
         "The green, the parts of roads and some grass.",
         &ground(),
     );
+
+    let mut table = String::from(SHAPES);
+    for (shape, [plain, stone, skin]) in &all.0 {
+        table += &format!("    Shape {{ name: {shape:?}, plain: &{plain:?}, stone: &{stone:?}, skin: &{skin:?} }},\n");
+    }
+    put(&root.join("src/shapes.rs"), &(table + "];\n"));
 }
+
+/// The head of the table of shapes, for the game to know the meshes of each.
+const SHAPES: &str = "//! The meshes each shape is made of. Written by `cargo run -q --example meshes`.
+
+/// A shape by its name, and its meshes: the plain ones, those with a surface of
+/// stones, and those that lie on one slope of a roof, which are drawn a second time
+/// half round and cast no shadow.
+pub struct Shape {
+    pub name: &'static str,
+    pub plain: &'static [&'static str],
+    pub stone: &'static [&'static str],
+    pub skin: &'static [&'static str],
+}
+
+#[rustfmt::skip]
+pub const SHAPES: &[Shape] = &[
+";

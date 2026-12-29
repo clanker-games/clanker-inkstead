@@ -6,7 +6,7 @@ use engine::prelude::*;
 
 use crate::build::Build;
 use crate::curve::Line;
-use crate::ground::Slab;
+use crate::ground::{Slab, grown};
 use crate::roads::{RoadSize, Way, ways};
 use crate::town::{House, Town};
 use crate::view::{KEYS, casing, chance, either, fill};
@@ -27,10 +27,9 @@ const COLOR_AT: [f32; 3] = [0.34, 0.38, 0.42];
 const MARKS_AT: f32 = 0.5;
 const GHOST_AT: f32 = 3.0;
 
-/// How high the glass round a house is, over the most of its roof.
-const DOOM_HIGH: f32 = 250.0;
-
 const SOUND_ROAD: Color = Color::hex(0x3f_4a_78);
+/// How much of the ground the wash over a road that is drawn hides, of 255.
+const WASH: u8 = 115;
 
 struct Look {
     end_ink: &'static str,
@@ -113,6 +112,18 @@ pub fn draw(town: &Town, ink_unit: f32, d: &mut DrawList) {
     let lines: Vec<(&Way, Vec<Vec2>)> = whole.iter().map(|road| (road, hand_drawn(road))).collect();
     let ends = |name: &'static str, road: &Way, wide: f32, top: f32, d: &mut DrawList| {
         for end in [road.line.from(), road.line.to()] {
+            // One on the side of another is under it, and its round would show beyond.
+            let under = whole.iter().any(|other| {
+                let line = &other.line;
+                other.width >= road.width
+                    && end != line.from()
+                    && end != line.to()
+                    && grown(line.bounds(), 1.0).contains(end)
+                    && line.off(end) < 0.5
+            });
+            if under {
+                continue;
+            }
             d.solid(name, end.at_height(top))
                 .scale(wide / 200.0)
                 .no_shadow()
@@ -137,17 +148,32 @@ pub fn draw(town: &Town, ink_unit: f32, d: &mut DrawList) {
     for size in RoadSize::ALL {
         let look = look(size);
         for road in whole.iter().filter(|road| road.size == size) {
+            // The others that can go over it, and how near them no mark is.
+            let over: Vec<(&Way, f32, Rect)> = (whole.iter())
+                .filter(|other| other.id != road.id && other.size >= size)
+                .map(|other| {
+                    let near = other.width / 2.0 + look.marks_every * 0.6;
+                    (other, near, grown(other.line.bounds(), near))
+                })
+                .collect();
             let long = road.line.length();
             let count = (long / look.marks_every) as u32;
             for k in 0..count {
-                let (at, way) = road.line.at(long * (k as f32 + 0.5) / count as f32);
+                let far = long * (k as f32 + 0.5) / count as f32;
+                let (at, way) = road.line.at(far);
+                // They are flat sheets, and as long as this. On a tight bend the ends of
+                // a path's are off it, and a street's are over one another.
+                let sheet = look.marks_every / 2.0;
+                let turn = road.line.at(far - sheet).1.dot(road.line.at(far + sheet).1);
+                let left_out = match size {
+                    RoadSize::Path => turn < 0.7,
+                    RoadSize::Lane => false,
+                    RoadSize::Street => turn < 0.945 && k % 2 == 1,
+                };
                 // None where another road goes over it, which a smaller one does not.
-                let crossed = whole.iter().any(|other| {
-                    other.id != road.id
-                        && other.size as u8 >= road.size as u8
-                        && other.line.off(at) < other.width / 2.0 + look.marks_every * 0.6
-                });
-                if crossed {
+                let crossed = (over.iter())
+                    .any(|(other, near, bounds)| bounds.contains(at) && other.line.off(at) < *near);
+                if crossed || left_out {
                     continue;
                 }
                 // Half of them the other way round, so that no two in a row are alike.
@@ -166,42 +192,32 @@ pub fn draw(town: &Town, ink_unit: f32, d: &mut DrawList) {
     }
 }
 
-/// Sheets of colored glass along a road's line.
-fn mark(line: &Line, width: f32, color: Color, cover: f32, d: &mut DrawList) {
-    // Side by side, and not over one another at a bend, where the glass would be twice
-    // as dark.
-    for slab in line.slabs(width, [0.0; 2]) {
-        d.block(slab.at.at_height(GHOST_AT), (slab.half * 2.0).at_height(1.0), color)
-            .turn(slab.along.angle())
-            .glass(cover)
-            .tag("ghost", 0);
-    }
-}
-
 /// Red glass round a house that would go.
 fn doom(house: &House, d: &mut DrawList) {
     let slab = house.slab().grown(6.0);
-    let size = (slab.half * 2.0).at_height(DOOM_HIGH * house.scale);
+    let size = (slab.half * 2.0).at_height(house.kind.high() * house.scale);
     d.block(slab.at.at_height(size.z / 2.0), size, KEYS)
         .turn(slab.along.angle())
         .glass(0.4)
         .tag("doomed", house.id);
 }
 
-/// The outline of what `draw_hand` marks, over the houses that hide it.
+/// The road that is drawn, or the one that would go: a wash of color with a line round
+/// it, over the houses that hide it. One sheet, since many in a row would show where
+/// they meet at a bend.
 pub fn draw_outline(world: &World, camera: &Camera3, d: &mut DrawList) {
     let (build, town) = (&world.build, &world.town);
     if let Some(plan) = build.plan(town, &world.tuning) {
         let color = if plan.refusal.is_some() { KEYS } else { SOUND_ROAD };
         if plan.curve.from != plan.curve.to {
-            outline(&around(&plan.curve.line(), plan.width, plan.open), color, camera, d);
+            outline(&around(&plan.curve.line(), plan.width, plan.round), color, camera, d);
         }
     } else if let Some((at, width)) = build.start(town, &world.tuning) {
         let dot = Line(vec![at, at + vec2(0.01, 0.0)]);
         outline(&around(&dot, width, [true, true]), SOUND_ROAD, camera, d);
     }
     if let Some(road) = build.doomed(town).and_then(|id| town.roads.iter().find(|road| road.id == id)) {
-        outline(&around(&road.line(), road.width, road.open(&town.roads)), KEYS, camera, d);
+        outline(&around(&road.line(), road.width, road.round(&town.roads)), KEYS, camera, d);
     }
 }
 
@@ -228,8 +244,29 @@ fn around(line: &Line, width: f32, open: [bool; 2]) -> Vec<Vec2> {
     points
 }
 
-/// A line round `points` of the ground, where the camera has them.
+/// `color` laid thinly on the ground within `points`, what of it is before the camera.
+fn wash(points: &[Vec2], color: Color, camera: &Camera3, d: &mut DrawList) {
+    let ahead = camera.at - camera.from;
+    let depth = |at: Vec2| (at.at_height(GHOST_AT) - camera.from).dot(ahead) / ahead.length() - 60.0;
+    let mut kept = Vec::new();
+    for (&a, &b) in points.iter().zip(points.iter().cycle().skip(1)) {
+        let (from, to) = (depth(a), depth(b));
+        if from >= 0.0 {
+            kept.push(a);
+        }
+        if (from < 0.0) != (to < 0.0) {
+            kept.push(a + (b - a) * (from / (from - to)));
+        }
+    }
+    let on = |at: &Vec2| camera.project(at.at_height(GHOST_AT), CANVAS);
+    let seen: Vec<Vec2> = kept.iter().filter_map(on).collect();
+    d.polygon(&seen, color.with_alpha(WASH)).tag("ghost", 0);
+}
+
+/// A wash within `points` of the ground and a line round them, where the camera has
+/// them.
 fn outline(points: &[Vec2], color: Color, camera: &Camera3, d: &mut DrawList) {
+    wash(points, color, camera, d);
     let near = |at: &Vec2| at.x.abs() < 4000.0 && at.y.abs() < 4000.0;
     let mut runs: Vec<Vec<Vec2>> = vec![Vec::new()];
     for point in points.iter().chain(points.first()) {
@@ -243,8 +280,8 @@ fn outline(points: &[Vec2], color: Color, camera: &Camera3, d: &mut DrawList) {
     }
 }
 
-/// What the player's hand is about to do: the road as it would lie, the houses that
-/// would go, or the piece of road that would.
+/// What the player's hand is about to do, but for the road itself: the ends of the one
+/// that is drawn, and the houses that would go.
 pub fn draw_hand(world: &World, build: &Build, tuning: &Tuning, d: &mut DrawList) {
     let town = &world.town;
     let dot = |at: Vec2, wide: f32, d: &mut DrawList| {
@@ -254,10 +291,6 @@ pub fn draw_hand(world: &World, build: &Build, tuning: &Tuning, d: &mut DrawList
             .tag("ghost", 1);
     };
     if let Some(plan) = build.plan(town, tuning) {
-        let color = if plan.refusal.is_some() { KEYS } else { SOUND_ROAD };
-        if plan.curve.from != plan.curve.to {
-            mark(&plan.curve.line(), plan.width, color, 0.5, d);
-        }
         if plan.refusal.is_none() {
             for house in town.in_the_way(&plan) {
                 doom(house, d);
@@ -270,7 +303,6 @@ pub fn draw_hand(world: &World, build: &Build, tuning: &Tuning, d: &mut DrawList
         dot(at, width, d);
     }
     if let Some(road) = build.doomed(town).and_then(|id| town.roads.iter().find(|road| road.id == id)) {
-        mark(&road.line(), road.width, KEYS, 0.55, d);
         for house in town.left_by(road.id) {
             doom(house, d);
         }

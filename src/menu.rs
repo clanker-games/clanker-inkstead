@@ -189,7 +189,11 @@ pub fn hints(world: &World) -> Vec<(&'static str, &'static str)> {
     let mut hints = match (build.tool, &build.draft) {
         (Some(Tool::Road(_)), None) => vec![("drag", "draw a road"), ("right click", "put away")],
         (Some(Tool::Road(_)), Some(draft)) if draft.end.is_some() => {
-            vec![("move", "bend it"), ("click", "lay it"), ("right click", "stop")]
+            let lays = if draft.by_clicks { "lay it and go on" } else { "lay it" };
+            vec![("move", "bend it"), ("click", lays), ("right click", "stop")]
+        }
+        (Some(Tool::Road(_)), Some(draft)) if draft.by_clicks && build.curved => {
+            vec![("click", "set its end"), ("right click", "stop")]
         }
         (Some(Tool::Road(_)), Some(draft)) if draft.by_clicks => {
             vec![("click", "end it and go on"), ("right click", "stop")]

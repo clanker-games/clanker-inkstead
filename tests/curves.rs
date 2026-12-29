@@ -134,6 +134,77 @@ fn a_bend_near_one_that_goes_smoothly_on_is_that_one() {
     assert!(bent(&roads, from, to, vec2(5.0, 5.0)).is_straight());
 }
 
+/// Two roads whose ways cross before both of them: from near there the bend goes
+/// smoothly on from both, and from nearer one's way than the other's it goes on from
+/// that one.
+#[test]
+fn a_bend_between_two_roads_goes_smoothly_on_from_both() {
+    let (mut roads, mut ids) = (Vec::new(), Ids::new());
+    put(&mut roads, &mut ids, Curve::straight(vec2(-900.0, 0.0), vec2(0.0, 0.0)));
+    put(&mut roads, &mut ids, Curve::straight(vec2(600.0, 1400.0), vec2(600.0, 600.0)));
+    let (from, to) = (vec2(0.0, 0.0), vec2(600.0, 600.0));
+    for (x, y) in [(0.0, 0.0), (30.0, 20.0), (-25.0, 30.0), (20.0, -35.0)] {
+        // The bend is where the pull has it twice over from the middle, 300, 300.
+        let hand = bent(&roads, from, to, vec2(150.0 + x, -150.0 + y));
+        assert!(hand.bend.distance(vec2(600.0, 0.0)) < 0.01, "{hand:?}");
+    }
+    let (first, last) = (bent(&roads, from, to, vec2(20.0, -130.0)), bent(&roads, from, to, vec2(140.0, -10.0)));
+    assert!(first.bend.y.abs() < 0.01 && first.bend.x < 400.0, "{first:?}");
+    assert!((last.bend.x - 600.0).abs() < 0.01 && last.bend.y > 200.0, "{last:?}");
+}
+
+/// A joint in the road it begins on, where a path goes off to the other side, does not
+/// let it lie over the piece beyond.
+#[test]
+fn a_joint_does_not_let_a_road_lie_on_the_next_piece() {
+    let along = bow(vec2(-80.0, 0.0), vec2(60.0, 105.0), vec2(1080.0, 115.0));
+    let (mut roads, mut ids) = (Vec::new(), Ids::new());
+    put(&mut roads, &mut ids, Curve::straight(vec2(-1000.0, 0.0), vec2(1200.0, 0.0)));
+    assert_eq!(lane(&roads, along).refusal, Some(Refusal::Close));
+    put(&mut roads, &mut ids, Curve::straight(vec2(0.0, 0.0), vec2(0.0, -500.0)));
+    assert_eq!(roads.len(), 3);
+    assert_eq!(lane(&roads, along).refusal, Some(Refusal::Close));
+}
+
+/// Out and back by the same way, with both ends in one place or not.
+#[test]
+fn a_road_that_folds_back_is_refused() {
+    for (from, bend, to) in [
+        (vec2(566.0, 0.0), vec2(1095.0, 366.0), vec2(566.0, 0.0)),
+        (vec2(0.0, 0.0), vec2(885.4, 0.0), vec2(437.7, 0.0)),
+    ] {
+        assert_eq!(lane(&[], bow(from, bend, to)).refusal, Some(Refusal::Tight), "{bend:?}");
+    }
+}
+
+/// So gentle a bend that its pieces are straight, in whatever order they are joined.
+#[test]
+fn a_gentle_bend_is_one_again_whatever_goes_first() {
+    let whole = bow(vec2(-900.0, 0.0), vec2(0.4, 47.9), vec2(900.0, 0.0));
+    for seed in 0..60 {
+        let mut rng = Rng::new(seed);
+        let (mut roads, mut ids) = (Vec::new(), Ids::new());
+        put(&mut roads, &mut ids, whole);
+        for x in [-474.0, 351.0, -596.0, -357.0] {
+            let plan = plan_along(&roads, RoadSize::Path, 40.0, Curve::straight(vec2(x, -400.0), vec2(x, 400.0)));
+            assert_eq!(plan.refusal, None);
+            lay(&mut roads, &mut ids, &plan);
+        }
+        loop {
+            let paths: Vec<u32> = (roads.iter())
+                .filter(|road| road.size == RoadSize::Path)
+                .map(|road| road.id)
+                .collect();
+            if paths.is_empty() {
+                break;
+            }
+            take_up(&mut roads, paths[rng.index(paths.len())]);
+        }
+        assert_eq!(roads.len(), 1, "{seed}: {roads:?}");
+        assert!(off(&roads[0].curve(), &whole) < 1.5);
+    }
+}
+
 /// On the outside and on the inside of a bend, each house with its front to the road.
 #[test]
 fn houses_stand_along_a_bend() {

@@ -75,6 +75,10 @@ impl Curve {
         }
         let (u, v) = (self.bend - self.from, self.to - self.bend);
         let slowest = nearest(u, v, Vec2::ZERO).length();
+        // It stops there, and comes back over itself.
+        if slowest < 1.0 {
+            return 0.0;
+        }
         2.0 * slowest * slowest * slowest / (u.x * v.y - u.y * v.x).abs()
     }
 
@@ -120,11 +124,21 @@ impl Curve {
                 to: next.to,
             }
         };
+        // The one through where they meet, for parts too short to show how they bend.
+        let (a, b) = (self.line().length(), next.line().length());
+        let t = a / (a + b);
+        let rest = 1.0 - t;
+        let through = Curve {
+            bend: (at - self.from * (rest * rest) - next.to * (t * t)) * (0.5 / (t * rest)),
+            ..one
+        };
         let goes_on = self.reversed().way().dot(next.way()) < -0.99;
-        let line = one.line();
-        let far = if one.is_straight() { FLAT } else { 1.5 };
-        let on = |part: &Curve| part.line().0.iter().all(|&place| line.off(place) < far);
-        (goes_on && on(self) && on(next)).then_some(one)
+        let holds_both = |one: &Curve| {
+            let line = one.line();
+            let far = if one.is_straight() { FLAT } else { 1.5 };
+            [self, next].iter().all(|part| part.line().0.iter().all(|&place| line.off(place) < far))
+        };
+        [one, through].into_iter().find(|one| goes_on && holds_both(one))
     }
 }
 
@@ -195,6 +209,16 @@ impl Line {
             before += a.distance(b);
         }
         best
+    }
+
+    /// The box round it.
+    pub fn bounds(&self) -> Rect {
+        let (mut low, mut high) = (self.from(), self.from());
+        for place in &self.0 {
+            low = vec2(low.x.min(place.x), low.y.min(place.y));
+            high = vec2(high.x.max(place.x), high.y.max(place.y));
+        }
+        Rect::new(low.x, low.y, high.x - low.x, high.y - low.y)
     }
 
     /// How far `place` is from it.

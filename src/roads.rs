@@ -90,9 +90,17 @@ impl Road {
             .map(|end| !roads.iter().any(|other| other.id != self.id && other.ends_at(end)))
     }
 
+    /// Whether its round shows at its first end, and at its last: no road that meets it
+    /// there is as wide.
+    pub fn round(&self, roads: &[Road]) -> [bool; 2] {
+        [self.from, self.to].map(|end| {
+            !roads.iter().any(|other| other.id != self.id && other.width >= self.width && other.ends_at(end))
+        })
+    }
+
     /// The ground it covers, its round ends too, and `more` on every side.
     pub fn footing(&self, roads: &[Road], more: f32) -> Vec<Slab> {
-        footing(&self.line(), self.width, self.open(roads), more)
+        footing(&self.line(), self.width, self.round(roads), more)
     }
 
     /// The two pieces that meet at `at` as one, when they are the parts of one line and
@@ -239,15 +247,17 @@ pub struct Plan {
     pub curve: Curve,
     /// The roads it cuts, from its beginning to its end.
     pub cuts: Vec<Cut>,
-    /// Whether its first end, and its last, is on no other road, and so round.
+    /// Whether its first end, and its last, is on no other road.
     pub open: [bool; 2],
+    /// Whether its round shows there: it is on no road as wide.
+    pub round: [bool; 2],
     pub refusal: Option<Refusal>,
 }
 
 impl Plan {
     /// The ground it would cover, its round ends too.
     pub fn footing(&self) -> Vec<Slab> {
-        footing(&self.curve.line(), self.width, self.open, 0.0)
+        footing(&self.curve.line(), self.width, self.round, 0.0)
     }
 }
 
@@ -278,8 +288,10 @@ pub fn snap(roads: &[Road], place: Vec2, width: f32) -> Vec2 {
         // From the road's side, so that a wide one does not hide a narrow one by it.
         let far = place.distance(on) - road.width / 2.0;
         if far < width / 2.0 + ROOM && far < best.0 {
-            // Not a stub from an end: the end itself.
-            let near = [road.from, road.to].into_iter().find(|end| end.distance(on) < LEAST);
+            // Not a stub from an end: the end itself. An open one is to show from under it.
+            let ends = [road.from, road.to].into_iter().zip(road.open(roads));
+            let least = |open: bool| if open { LEAST + width / 2.0 } else { LEAST };
+            let near = ends.filter(|&(end, open)| end.distance(on) < least(open)).map(|(end, _)| end).next();
             best = (far, near.or_else(|| end_by(roads, on)).unwrap_or(on));
         }
     }
@@ -292,16 +304,17 @@ const SMOOTH: f32 = 0.16;
 
 /// The curve between two places that were snapped whose middle is drawn aside by
 /// `pull`. A small pull is none, and one that nearly goes on from the road at an end,
-/// or squarely out of its side, does so.
+/// or squarely out of its side, does so, at both ends where it can.
 pub fn bent(roads: &[Road], from: Vec2, to: Vec2, pull: Vec2) -> Curve {
     let straight = Curve::straight(from, to);
     if pull.length() < 12.0 {
         return straight;
     }
     // The middle of the curve is half as far aside as its bend.
-    let mut bend = straight.bend + pull * 2.0;
-    for end in [from, to] {
-        let out = bend - end;
+    let hand = straight.bend + pull * 2.0;
+    // The way of an end that is nearest the hand's, and how far from it that is.
+    let near = |end: Vec2| -> Option<(Vec2, f32)> {
+        let out = hand - end;
         let mut ways = Vec::new();
         for road in roads {
             if road.ends_at(end) {
@@ -312,15 +325,33 @@ pub fn bent(roads: &[Road], from: Vec2, to: Vec2, pull: Vec2) -> Curve {
                 ways.extend([aside, aside * -1.0]);
             }
         }
-        let off = |way: Vec2| out.dot(way.perpendicular()).abs();
-        let near = (ways.into_iter())
-            .filter(|&way| out.dot(way) > 0.0 && off(way) < SMOOTH * out.length())
-            .min_by(|&a, &b| off(a).total_cmp(&off(b)));
-        if let Some(way) = near {
-            bend = end + way * out.dot(way);
-            break;
+        (ways.into_iter())
+            .filter(|&way| out.dot(way) > 0.0)
+            .map(|way| (way, out.dot(way.perpendicular()).abs() / out.length()))
+            .filter(|&(_, off)| off < SMOOTH)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+    };
+    let along = |end: Vec2, way: Vec2| end + way * (hand - end).dot(way);
+    let bend = match (near(from), near(to)) {
+        // Smooth at both ends, if that is near the hand, and else at the nearer one.
+        (Some((a, off)), Some((b, other_off))) => {
+            let turn = a.x * b.y - a.y * b.x;
+            let far = (to - from).x * b.y - (to - from).y * b.x;
+            let both = from + a * (far / turn);
+            let reach = 0.32 * (hand - from).length().max((hand - to).length());
+            let ahead = far / turn > 0.0 && (both - to).dot(b) > 0.0;
+            if turn.abs() > 0.05 && ahead && both.distance(hand) < reach {
+                both
+            } else if off <= other_off {
+                along(from, a)
+            } else {
+                along(to, b)
+            }
         }
-    }
+        (Some((way, _)), None) => along(from, way),
+        (None, Some((way, _))) => along(to, way),
+        (None, None) => hand,
+    };
     Curve { from, bend, to }
 }
 
@@ -339,6 +370,9 @@ pub fn plan_along(roads: &[Road], size: RoadSize, width: f32, curve: Curve) -> P
         curve,
         cuts: Vec::new(),
         open: [curve.from, curve.to].map(|end| !lines.iter().any(|line| on_it(line, end))),
+        round: [curve.from, curve.to].map(|end| {
+            !roads.iter().zip(&lines).any(|(road, line)| road.width >= width && on_it(line, end))
+        }),
         refusal: None,
     };
     plan.refusal = refusal(roads, &lines, &mut plan);
@@ -384,8 +418,19 @@ fn refusal(roads: &[Road], lines: &[Line], plan: &mut Plan) -> Option<Refusal> {
         return Some(Refusal::Tight);
     }
 
-    // The roads it meets, each with the ways it goes from there.
-    let mut met: Vec<(&Road, Vec<Vec2>)> = Vec::new();
+    // The roads it meets, each with the ways it goes from there and how far along it
+    // that is.
+    let mut met: Vec<(&Road, Vec<Vec2>, Vec<f32>)> = Vec::new();
+    // Whether it keeps clear of a road all along, but for where it goes from `meets`.
+    let clear = |road: &Road, on: &Line, meets: &[f32]| {
+        let need = (width + road.width) / 2.0 + ROOM;
+        let count = (long / 15.0).ceil() as u32;
+        (0..=count).all(|k| {
+            let along = long * k as f32 / count as f32;
+            let from_it = meets.iter().fold(long, |least, meet| least.min((along - meet).abs()));
+            on.off(line.at(along).0) >= need.min(from_it * 0.4) - 1.0
+        })
+    };
     for (road, on) in of() {
         let (mut outs, mut meets) = (Vec::new(), Vec::new());
         let mut touched = Vec::new();
@@ -421,7 +466,14 @@ fn refusal(roads: &[Road], lines: &[Line], plan: &mut Plan) -> Option<Refusal> {
             if way.dot(on.at(far).1).abs() > SHARPEST {
                 return Some(Refusal::Sharp);
             }
-            if [far, on.length() - far, along, long - along].iter().any(|&least| least < LEAST) {
+            // An open end is to show from under the wider of the two.
+            let [first, last] = road.open(roads);
+            let least = |open: bool, other: f32| if open { LEAST + other / 2.0 } else { LEAST };
+            let shows = far >= least(first, width)
+                && on.length() - far >= least(last, width)
+                && along >= least(plan.open[0], road.width)
+                && long - along >= least(plan.open[1], road.width);
+            if !shows {
                 return Some(Refusal::Crossing);
             }
             plan.cuts.push(Cut {
@@ -437,38 +489,30 @@ fn refusal(roads: &[Road], lines: &[Line], plan: &mut Plan) -> Option<Refusal> {
             continue;
         }
         // Where one bends, they part for good: they do not come by each other again.
-        if !(curve.is_straight() && road.curve().is_straight()) {
-            let need = (width + road.width) / 2.0 + ROOM;
-            let count = (long / 15.0).ceil() as u32;
-            for k in 0..=count {
-                let along = long * k as f32 / count as f32;
-                let from_it = meets.iter().fold(long, |least, meet| least.min((along - meet).abs()));
-                if on.off(line.at(along).0) < need.min(from_it * 0.4) - 1.0 {
-                    return Some(Refusal::Close);
-                }
-            }
+        if !(curve.is_straight() && road.curve().is_straight()) && !clear(road, on, &meets) {
+            return Some(Refusal::Close);
         }
-        met.push((road, outs));
+        met.push((road, outs, meets));
     }
 
     // And those it does not. One that goes on from a road it meets, straight or to the
     // other side, and comes no nearer than where it does, is in no one's way.
     for (road, on) in of() {
-        if met.iter().any(|(other, _)| other.id == road.id) {
+        if met.iter().any(|(other, ..)| other.id == road.id) {
             continue;
         }
         let far = line.apart(on);
         if far >= (width + road.width) / 2.0 + ROOM {
             continue;
         }
-        let beside = met.iter().any(|(other, outs)| {
+        let beside = met.iter().any(|(other, outs, meets)| {
             [other.from, other.to].iter().any(|&joint| {
                 let goes = |road: &Road| road.way_from(joint);
                 road.ends_at(joint)
                     && far > line.off(joint) - 1.0
                     && (goes(road).dot(goes(other)) < -STRAIGHT
                         || outs.iter().all(|out| out.dot(goes(road)) < 0.05))
-            })
+            }) && clear(road, on, meets)
         });
         if !beside {
             return Some(Refusal::Close);

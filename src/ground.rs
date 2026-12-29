@@ -75,6 +75,11 @@ impl Slab {
     }
 }
 
+/// A box with `by` more on every side.
+pub fn grown(rect: Rect, by: f32) -> Rect {
+    Rect::new(rect.x - by, rect.y - by, rect.w + 2.0 * by, rect.h + 2.0 * by)
+}
+
 /// The place nearest `place` on the line from `from` to `to`.
 pub fn nearest(from: Vec2, to: Vec2, place: Vec2) -> Vec2 {
     let way = to - from;

@@ -240,6 +240,36 @@ fn a_curved_road_is_drawn_then_bent_then_laid() {
     }
 }
 
+/// Bent toward the foot of the page, the road goes on bending over the menu, and a
+/// click there lays it and takes no card.
+#[test]
+fn a_road_is_bent_over_the_menu() {
+    let (from, to, low) = ("230,240", "410,240", "410,300");
+    assert!(menu::covers((410, 300)));
+    let begun = format!("lane wait mouse_left@{}:2 wait:2", on_curve());
+    let ends = format!("mouse_left@{from}:3 mouse_left@320,100:3 mouse_left@{to}:3 wait@{to}:3");
+    let (world, _) = play(&format!("{begun} {ends} wait@{low}:3"));
+    let plan = world.build.plan(&world.town, &world.tuning).expect("it is still drawn");
+    assert!(!plan.curve.is_straight());
+    let (world, events) = play(&format!("{begun} {ends} wait@{low}:3 mouse_left@{low}:2 wait@{low}:3"));
+    assert_eq!(world.build.tool, Some(Tool::Road(RoadSize::Lane)));
+    assert!(events.iter().any(|event| matches!(event, Event::RoadLaid { .. } | Event::RoadRefused { .. })));
+}
+
+/// While the end of a curved road is placed, only what no bend can mend is told.
+#[test]
+fn a_curved_road_is_not_refused_for_its_chord() {
+    // Along the lane, from its end: straight, it is too sharp a corner.
+    let (from, to) = (at(540.0, 0.0), at(-100.0, 250.0));
+    let drawn = format!("mouse_left@{from}:3 mouse_left@320,100:3 mouse_left@{to}:3");
+    let refusal = |script: &str| {
+        let world = play(script).0;
+        world.build.plan(&world.town, &world.tuning).expect("it is drawn").refusal
+    };
+    assert_eq!(refusal(&format!("lane wait {drawn}")), Some(Refusal::Sharp));
+    assert_eq!(refusal(&format!("lane wait mouse_left@{}:2 wait:2 {drawn}", on_curve())), None);
+}
+
 fn laid_none(events: &[Event]) -> bool {
     laid(events).is_empty()
 }

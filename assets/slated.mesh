@@ -1,7 +1,7 @@
-# A house, its front to +y.
+# A building, its front to +y.
 # Written by `cargo run -q --example meshes`.
 
-solid slated_base
+solid slated_stone
 corner a -82.8 -107.9 0
 corner b 93.2 -107.9 0
 corner c 89.3 -106.5 113.7
@@ -366,7 +366,7 @@ ink fx fy I 1 fine
 ink fy fz I 1 fine
 ink fz ga I 1 fine
 
-solid slated_rest_0
+solid slated_0
 corner a -89.7 -109.6 106.2
 corner b 92.3 -109.6 109.8
 corner c 89.3 -108.5 196
@@ -804,7 +804,7 @@ ink jg jh 2 0.9 fine
 ink jo jp M 0.9 fine
 ink jq jr M 0.9 fine
 
-solid slated_rest_1
+solid slated_1
 corner a -79.2 109.5 189.7
 corner b -46.3 108.6 113.2
 corner c -53.7 108.6 110.8
@@ -1308,7 +1308,7 @@ ink jo jp I 1.1
 ink jq jr I 1.1
 ink js jt I 1.1
 
-solid slated_rest_2
+solid slated_2
 corner a -92.2 -109.5 115.8
 corner b -94.6 -107.8 187.2
 corner c -94.5 -98.8 188.2

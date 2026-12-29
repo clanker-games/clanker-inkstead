@@ -3,6 +3,7 @@
 
 use engine::prelude::*;
 use inkstead::ground::{apart, crossing, from_middle};
+use inkstead::homes::Kind;
 use inkstead::roads::{
     LEAST, Plan, ROOM, Refusal, Road, RoadSize, bent, lay, plan, plan_along, snap, take_up,
 };
@@ -85,6 +86,9 @@ fn a_road_that_cannot_be_laid_says_why() {
     assert_eq!(why(vec2(-300.0, 0.0), vec2(800.0, 0.0)), Some(Refusal::Sharp));
     // It crosses 20 from the end of the other.
     assert_eq!(why(vec2(480.0, -300.0), vec2(480.0, 300.0)), Some(Refusal::Crossing));
+    // And 70, of which its own width hides all but 20: what is left is to show.
+    assert_eq!(why(vec2(430.0, -300.0), vec2(430.0, 300.0)), Some(Refusal::Crossing));
+    assert_eq!(why(vec2(390.0, -300.0), vec2(390.0, 300.0)), None);
     // Past the end of the other, by less than there has to be between two.
     assert_eq!(why(vec2(580.0, -300.0), vec2(580.0, 300.0)), Some(Refusal::Close));
     assert_eq!(why(vec2(-400.0, 300.0), vec2(400.0, 300.0)), None);
@@ -215,26 +219,30 @@ fn houses_come_beside_a_road_until_it_is_full() {
         }
     };
     // The one empty plot, and no more.
+    let began = town.houses.len();
     steps(&mut town, 200);
     assert!(town.full);
-    assert_eq!(town.houses.len(), 8);
+    let hamlet = town.houses.len();
+    assert!(hamlet == began + 1 || hamlet == began + 2, "{began} and {hamlet}");
 
     let road = plan(&town.roads, RoadSize::Street, tuning.street.width, vec2(-500.0, 900.0), vec2(500.0, 900.0));
     town.lay(&road, &mut Vec::new());
     assert!(!town.full);
     // The first is begun at once.
     steps(&mut town, 10);
-    assert_eq!(town.houses.len(), 9);
-    assert!(town.houses[8].age < GROWING);
+    assert_eq!(town.houses.len(), hamlet + 1);
+    assert!(town.houses[hamlet].age < GROWING);
     steps(&mut town, 1200);
     assert!(town.full && town.houses.iter().all(|house| house.age == GROWING));
-    // 1,000 units are three houses and most of a fourth, on each side.
-    assert_eq!(town.houses.len(), 8 + 6);
+    // 1,000 units are three of the widest houses and most of a fourth, on each side,
+    // or five of the narrowest.
+    let new = town.houses.len() - hamlet;
+    assert!((8..=10).contains(&new), "{new} houses");
     check(&town, "a street");
 
     let id = town.roads.last().expect("the street").id;
     town.take_up(id, &mut Vec::new());
-    assert_eq!((town.roads.len(), town.houses.len()), (1, 8));
+    assert_eq!((town.roads.len(), town.houses.len()), (1, hamlet));
 }
 
 /// A road's cuts go with the roads that made them.
@@ -381,4 +389,99 @@ fn side_roads_do_not_empty_the_other_side() {
     let open = town.houses.iter().filter(|house| (800.0..1200.0).contains(&house.at.y)).count();
     assert!(open >= 7, "{open} houses");
     check(&town, "side roads");
+}
+
+fn filled(seed: u64, roads: &[(RoadSize, Vec2, Vec2)]) -> Town {
+    let tuning = Tuning {
+        house_every: 0.0,
+        ..Tuning::default()
+    };
+    let mut rng = Rng::new(seed);
+    let mut town = Town::hamlet(&mut rng, &tuning);
+    for &(size, from, to) in roads {
+        let plan = plan(&town.roads, size, tuning.road(size).width, from, to);
+        assert_eq!(plan.refusal, None, "{from:?}");
+        town.lay(&plan, &mut Vec::new());
+    }
+    for _ in 0..900 {
+        town.step(&tuning, &mut rng, &mut Vec::new());
+    }
+    assert!(town.full);
+    check(&town, "a full town");
+    town
+}
+
+/// How much of a row along y, with its houses' middles from `low` to `high`, is built.
+fn built(town: &Town, low: f32, high: f32) -> f32 {
+    let row = town.houses.iter().filter(|house| (low..high).contains(&house.at.y) && house.front().y.abs() > 0.9);
+    row.map(|house| house.slab().half.x * 2.0).sum()
+}
+
+/// The wings of one took the plots of the other.
+#[test]
+fn two_streets_back_to_back_are_both_full() {
+    for seed in 1..=6 {
+        let street = |y: f32| (RoadSize::Street, vec2(-1200.0, y), vec2(1200.0, y));
+        let town = filled(seed, &[street(900.0), street(1600.0)]);
+        let rows = [built(&town, 1000.0, 1250.0), built(&town, 1250.0, 1500.0)];
+        assert!(rows.iter().all(|&row| row > 1950.0), "seed {seed}: {rows:?}");
+    }
+}
+
+#[test]
+fn the_blocks_between_side_roads_are_full() {
+    for seed in 1..=6 {
+        let mut roads = vec![(RoadSize::Street, vec2(-1200.0, 1200.0), vec2(1200.0, 1200.0))];
+        roads.extend([-600.0, 0.0, 600.0].map(|x| (RoadSize::Lane, vec2(x, 700.0), vec2(x, 1700.0))));
+        let town = filled(seed, &roads);
+        let row = built(&town, 1200.0, 1500.0);
+        assert!(row > 1500.0, "seed {seed}: {row}");
+    }
+}
+
+#[test]
+fn a_town_with_a_street_gets_its_guildhall() {
+    for seed in 1..=20 {
+        let row = |size, y: f32, long: f32| (size, vec2(-long, y), vec2(long, y));
+        let town = filled(seed, &[row(RoadSize::Street, 800.0, 500.0), row(RoadSize::Lane, -800.0, 1000.0)]);
+        assert!(town.houses.iter().any(|house| house.kind == Kind::Guildhall), "seed {seed}");
+    }
+}
+
+/// Its round is drawn beyond a narrower road.
+#[test]
+fn a_street_that_ends_on_a_path_covers_the_ground_of_its_round() {
+    let tuning = Tuning::default();
+    let (mut roads, mut ids) = (Vec::new(), Ids::new());
+    let path = plan(&roads, RoadSize::Path, 56.0, vec2(-500.0, 0.0), vec2(500.0, 0.0));
+    lay(&mut roads, &mut ids, &path);
+    let street = plan(&roads, RoadSize::Street, tuning.street.width, vec2(0.0, 600.0), vec2(0.0, 0.0));
+    assert_eq!((street.refusal, street.open), (None, [true, false]));
+    let beyond = vec2(0.0, -80.0);
+    assert!(street.footing().iter().any(|slab| slab.holds(beyond)));
+    lay(&mut roads, &mut ids, &street);
+    assert!(roads.iter().any(|road| road.footing(&roads, 0.0).iter().any(|slab| slab.holds(beyond))));
+}
+
+#[test]
+fn a_hamlet_has_no_tree_in_a_house() {
+    for seed in 1..=100 {
+        let town = Town::hamlet(&mut Rng::new(seed), &Tuning::default());
+        for tree in &town.trees {
+            let house = town.houses.iter().find(|house| house.slab().grown(34.0).holds(tree.at));
+            assert!(house.is_none(), "seed {seed}: {tree:?} is in {house:?}");
+        }
+    }
+}
+
+/// What was left of it past a road that ended on it was wholly under that road.
+#[test]
+fn the_open_end_of_a_road_shows_past_one_that_ends_on_it() {
+    let (roads, _) = road(vec2(-600.0, 0.0), vec2(0.0, 0.0));
+    for width in [56.0, WIDE, 172.0] {
+        for far in 0..300 {
+            let on = snap(&roads, vec2(-(far as f32), 0.0), width);
+            assert!(on.x == 0.0 || on.x <= -(LEAST + width / 2.0), "{width}: {on:?}");
+        }
+    }
 }

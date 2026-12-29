@@ -11,9 +11,12 @@
 pub mod build;
 pub mod curve;
 pub mod ground;
+pub mod homes;
+pub mod house_view;
 pub mod menu;
 pub mod road_view;
 pub mod roads;
+pub mod shapes;
 pub mod town;
 pub mod view;
 
@@ -22,7 +25,8 @@ use serde::{Deserialize, Serialize};
 
 use build::Build;
 use roads::{Refusal, RoadSize};
-use town::{Kind, Town};
+use homes::Kind;
+use town::Town;
 use view::View;
 
 pub const CANVAS: (u32, u32) = (640, 360);
@@ -140,8 +144,40 @@ impl Game for World {
             bytes: include_bytes!("../assets/surfaces.txt"),
         },
         AssetFile {
+            name: "barn.mesh",
+            bytes: include_bytes!("../assets/barn.mesh"),
+        },
+        AssetFile {
+            name: "chapel.mesh",
+            bytes: include_bytes!("../assets/chapel.mesh"),
+        },
+        AssetFile {
+            name: "cottage.mesh",
+            bytes: include_bytes!("../assets/cottage.mesh"),
+        },
+        AssetFile {
             name: "ground.mesh",
             bytes: include_bytes!("../assets/ground.mesh"),
+        },
+        AssetFile {
+            name: "guildhall.mesh",
+            bytes: include_bytes!("../assets/guildhall.mesh"),
+        },
+        AssetFile {
+            name: "kit_extras.mesh",
+            bytes: include_bytes!("../assets/kit_extras.mesh"),
+        },
+        AssetFile {
+            name: "kit_roofs.mesh",
+            bytes: include_bytes!("../assets/kit_roofs.mesh"),
+        },
+        AssetFile {
+            name: "kit_walls.mesh",
+            bytes: include_bytes!("../assets/kit_walls.mesh"),
+        },
+        AssetFile {
+            name: "shop.mesh",
+            bytes: include_bytes!("../assets/shop.mesh"),
         },
         AssetFile {
             name: "slated.mesh",
@@ -156,8 +192,16 @@ impl Game for World {
             bytes: include_bytes!("../assets/tiled.mesh"),
         },
         AssetFile {
+            name: "townhouse.mesh",
+            bytes: include_bytes!("../assets/townhouse.mesh"),
+        },
+        AssetFile {
             name: "tree.mesh",
             bytes: include_bytes!("../assets/tree.mesh"),
+        },
+        AssetFile {
+            name: "windmill.mesh",
+            bytes: include_bytes!("../assets/windmill.mesh"),
         },
     ];
 

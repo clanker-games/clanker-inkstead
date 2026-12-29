@@ -47,6 +47,14 @@ impl Rng {
 #[derive(Clone, Copy)]
 pub struct Paint(pub char, pub i32, pub i32);
 
+/// The washes of plaster, ivory, ochre and sage, each with that of its painted shade.
+/// The walls of a home, the ends of its roof and its bays are of one of them.
+pub const TONES: [(Paint, Paint); 3] = [
+    (Paint('p', 0, 0), Paint('o', 0, 0)),
+    (Paint('k', 0, 6), Paint('h', 0, 4)),
+    (Paint('s', 45, -2), Paint('3', 45, 4)),
+];
+
 /// What an `ink` line says after its corners: key, width and words.
 pub type Nib = &'static str;
 

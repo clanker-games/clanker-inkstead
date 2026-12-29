@@ -10,15 +10,14 @@ use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::curve::Line;
-use crate::ground::{Slab, from_middle};
+use crate::ground::{Slab, from_middle, grown};
+use crate::homes::{DEEP, DEEP_WING, FRONTS, Kind, Room, Side};
 use crate::roads::{self, LEAST, Plan, ROAD_REACH, Road, RoadSize, Way};
 use crate::{Event, RoadTuning, Tuning};
 
 /// How far from the middle of the green a corner of a house can be, and a tree.
 pub const HOUSE_REACH: f32 = 2330.0;
 
-/// Half of what the largest house covers, along its road and away from it.
-const PLOT: Vec2 = vec2(129.0, 121.0);
 /// The grass between a road's side and a house's eaves.
 const VERGE: f32 = 10.0;
 /// How much nearer two houses' eaves can be than they are: a street's are crowded.
@@ -30,45 +29,6 @@ const TRY: f32 = 12.0;
 
 /// The steps from a house's first line to the whole of it.
 pub const GROWING: u32 = 48;
-
-/// What a house is roofed with, which its walls go by too.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Kind {
-    Tiled,
-    Slated,
-    Thatched,
-}
-
-impl Kind {
-    pub const ALL: [Kind; 3] = [Kind::Tiled, Kind::Slated, Kind::Thatched];
-
-    /// Half of what it covers at a scale of 1, along its road and away from it.
-    fn half(self) -> Vec2 {
-        match self {
-            Kind::Tiled => vec2(121.0, 112.0),
-            Kind::Slated => vec2(110.0, 121.0),
-            Kind::Thatched => vec2(129.0, 115.0),
-        }
-    }
-
-    /// One for a road of a size: thatch by a path, tiles and slates on a street.
-    fn by(size: RoadSize, rng: &mut Rng) -> Kind {
-        let of = match size {
-            RoadSize::Path => [1, 1, 5],
-            RoadSize::Lane => [2, 2, 2],
-            RoadSize::Street => [4, 4, 0],
-        };
-        let mut at = rng.range_i32(0, of.iter().sum());
-        for (kind, share) in Kind::ALL.into_iter().zip(of) {
-            if at < share {
-                return kind;
-            }
-            at -= share;
-        }
-        Kind::Tiled
-    }
-}
 
 /// A house: its foot, and the way its front faces, in radians from +y.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -143,33 +103,52 @@ pub struct Town {
     /// Whether no plot was free when one was last looked for, and no road has been
     /// laid or taken up since.
     pub full: bool,
+    /// How far round the wind has turned the sails of a mill, in radians.
+    pub wind: f32,
 }
 
-/// A free plot beside a road: the middle of a house on it, the way to its road, and
-/// the road's size.
+/// A free plot beside a road: where its front is, the way to its road, and what room
+/// a house has there.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Plot {
+    /// The middle of its front.
     pub at: Vec2,
     pub to_road: Vec2,
-    pub size: RoadSize,
+    pub room: Room,
 }
 
 impl Plot {
     fn slab(&self) -> Slab {
+        self.ground(vec2(self.room.wide, self.room.deep) * 0.5)
+    }
+
+    /// The side of it that another of the roads goes by, each a line and its width.
+    fn corner(&self, roads: &[(Line, f32)]) -> Option<Side> {
+        let along = self.to_road.perpendicular() * -1.0;
+        let beside = |side: Side| {
+            let aside = self.room.wide / 2.0 + VERGE + 30.0;
+            let at = self.at - self.to_road * 60.0 + along * (aside * side.sign());
+            roads.iter().any(|(line, width)| line.off(at) < width / 2.0)
+        };
+        [Side::Left, Side::Right].into_iter().find(|&side| beside(side))
+    }
+
+    /// What a house covers that is `half` of so much, with its front on the plot's.
+    fn ground(&self, half: Vec2) -> Slab {
         Slab {
-            at: self.at,
+            at: self.at - self.to_road * half.y,
             along: self.to_road.perpendicular(),
-            half: PLOT,
+            half,
         }
     }
 }
 
-/// The plot on a side of a road whose middle is `place` along it. Its front is along
-/// the road from one of its corners to the other, and clear of what of the road bends
-/// toward it between them. Where the road bends so far away from it that the door would
-/// not be by the road, there is none.
-fn plot_by(road: &Way, side: f32, place: f32) -> Option<Plot> {
-    let (low, high) = (place - PLOT.x, place + PLOT.x);
+/// The plot on a side of a road that goes `wide` along it from `low`. Its front is
+/// along the road from one of its corners to the other, and clear of what of the road
+/// bends toward it between them. Where the road bends so far away from it that the door
+/// would not be by the road, there is none.
+fn plot_by(road: &Way, side: f32, low: f32, wide: f32) -> Option<Plot> {
+    let high = low + wide;
     let ends = [road.line.at(low).0, road.line.at(high).0];
     let out = (ends[1] - ends[0]).normalized().perpendicular() * side;
     let (mut along, mut bulge) = (0.0, 0.0_f32);
@@ -179,19 +158,85 @@ fn plot_by(road: &Way, side: f32, place: f32) -> Option<Plot> {
             bulge = bulge.max((b - ends[0]).dot(out));
         }
     }
-    let away = road.width / 2.0 + VERGE + PLOT.y + bulge;
     let middle = (ends[0] + ends[1]) * 0.5;
     (road.line.off(middle + out * bulge) < BACK).then_some(Plot {
-        at: middle + out * away,
+        at: middle + out * (road.width / 2.0 + VERGE + bulge),
         to_road: out * -1.0,
-        size: road.size,
+        room: Room {
+            wide,
+            deep: DEEP,
+            size: road.size,
+            corner: None,
+        },
     })
 }
 
+/// The frontages wanted along a side of a road, one after another: a street's are
+/// narrow and a path's wide. They go by the road, so that they stay the same as its
+/// houses come one by one.
+fn wanted(road: &Way, side: f32) -> impl FnMut() -> f32 + use<> {
+    let mut rng = Rng::new(u64::from(road.id) * 2 + u64::from(side > 0.0));
+    let shares = match road.size {
+        RoadSize::Path => [0, 1, 2, 2],
+        RoadSize::Lane => [0, 1, 1, 2],
+        RoadSize::Street => [0, 0, 1, 2],
+    };
+    move || FRONTS[shares[rng.index(shares.len())]]
+}
+
+/// The parts of a side of a road, from where to where along it, that no road's ground
+/// is in.
+fn stretches(road: &Way, side: f32, grounds: &[Slab]) -> Vec<(f32, f32)> {
+    const STEP: f32 = 6.0;
+    // As many strips as are looked at together, with only the ground near them.
+    const BLOCK: usize = 12;
+    let half = vec2(STEP, DEEP) * 0.5;
+    let (mut strips, mut before) = (Vec::new(), 0.0);
+    for (a, b) in road.line.steps() {
+        let (long, way) = (a.distance(b), (b - a).normalized());
+        let out = way.perpendicular() * side;
+        // The middle of each, by how far along the road it is.
+        while (strips.len() as f32 + 0.5) * STEP < before + long {
+            let far = (strips.len() as f32 + 0.5) * STEP - before;
+            strips.push(Slab {
+                at: a + way * far + out * (road.width / 2.0 + VERGE + half.y),
+                along: way,
+                half,
+            });
+        }
+        before += long;
+    }
+    let mut stretches: Vec<(f32, f32)> = Vec::new();
+    let mut goes_on = false;
+    for (block, strips) in strips.chunks(BLOCK).enumerate() {
+        let middle = strips[strips.len() / 2].at;
+        let reach = strips.iter().fold(0.0, |most: f32, strip| most.max(strip.at.distance(middle)));
+        let reach = reach + half.length();
+        let near: Vec<&Slab> = (grounds.iter())
+            .filter(|ground| ground.at.distance(middle) < ground.half.length() + reach)
+            .collect();
+        for (k, strip) in strips.iter().enumerate() {
+            let low = (block * BLOCK + k) as f32 * STEP;
+            let clear = !near.iter().any(|ground| ground.overlaps(strip));
+            match stretches.last_mut() {
+                Some(last) if clear && goes_on => last.1 = low + STEP,
+                _ if clear => stretches.push((low, low + STEP)),
+                _ => {}
+            }
+            goes_on = clear;
+        }
+    }
+    stretches
+}
+
+/// The widest of the frontages that is no more than `wide`.
+fn fits(wide: f32) -> Option<f32> {
+    FRONTS.into_iter().rev().find(|&front| front <= wide)
+}
+
 impl Town {
-    /// The hamlet a game begins with: a lane with a row of houses on each side, no two
-    /// of a kind side by side, one plot left empty, trees behind them, and trees here
-    /// and there on the rest of the green.
+    /// The hamlet a game begins with: a lane with a row of houses on each side, one plot
+    /// left empty, trees behind them, and trees here and there on the rest of the green.
     pub fn hamlet(rng: &mut Rng, tuning: &Tuning) -> Town {
         let mut town = Town {
             ids: Ids::new(),
@@ -200,25 +245,25 @@ impl Town {
             trees: Vec::new(),
             wait: steps(tuning.house_every),
             full: false,
+            wind: 0.0,
         };
         let lane = &tuning.lane;
-        let long = (4.0 * (PLOT.x * 2.0 + lane.gap) + 60.0).clamp(LEAST, 2.0 * ROAD_REACH - 100.0);
+        let long = (4.0 * (258.0 + lane.gap) + 60.0).clamp(LEAST, 2.0 * ROAD_REACH - 100.0);
         let (from, to) = (vec2(-long / 2.0, 0.0), vec2(long / 2.0, 0.0));
         let plan = roads::plan(&[], RoadSize::Lane, lane.width, from, to);
         roads::lay(&mut town.roads, &mut town.ids, &plan);
 
         let plots = town.plots(tuning);
         let empty = 5 + rng.index(2);
-        let mut last = 0;
         for (place, plot) in plots.iter().enumerate() {
-            last = (last + 1 + rng.index(2)) % 3;
             if place != empty {
-                let id = town.settle(plot, Kind::ALL[last], rng);
+                let kind = town.choose(plot, rng);
+                let id = town.settle(plot, kind, rng);
                 if let Some(house) = town.houses.iter_mut().find(|house| house.id == id) {
                     house.age = GROWING;
                 }
             }
-            let behind = plot.at - plot.to_road * (178.0 + rng.range_f32(-22.0, 22.0));
+            let behind = plot.at - plot.to_road * (400.0 + rng.range_f32(-22.0, 22.0));
             town.plant(behind + vec2(89.0 + rng.range_f32(-40.0, 40.0), 0.0), rng);
         }
         for _ in 0..60 {
@@ -253,11 +298,16 @@ impl Town {
         for road in &roads::ways(&self.roads) {
             let gap = tuning.road(road.size).gap;
             let long = road.line.length();
+            // Only what is near it can be in the way of its plots.
+            let reach = grown(road.line.bounds(), road.width / 2.0 + VERGE + DEEP_WING + FRONTS[2] + gap);
+            let near = |slab: &Slab| grown(reach, slab.half.length()).contains(slab.at);
+            let grounds: Vec<Slab> = grounds.iter().copied().filter(near).collect();
+            let houses: Vec<&House> = self.houses.iter().filter(|house| near(&house.slab())).collect();
             for side in [-1.0, 1.0] {
                 // What stands. A house of this row has the gap at each side, less what
                 // the houses can be off their plots by.
                 let taken: Vec<Slab> = (grounds.iter().copied())
-                    .chain(self.houses.iter().map(|house| {
+                    .chain(houses.iter().map(|house| {
                         let aside = (gap - 2.0 * CROWDED).max(-CROWDED);
                         let more = if house.in_row(road, side) { aside + CROWDED } else { 0.0 };
                         house.slab().grown(-CROWDED).longer(more, more)
@@ -267,32 +317,60 @@ impl Town {
                     plot.corners().iter().all(|&at| from_middle(at) < HOUSE_REACH)
                         && !taken.iter().any(|slab| slab.near(plot) && slab.overlaps(plot))
                 };
-                // In the middle of what a row as long as this leaves over.
-                let pitch = (PLOT.x * 2.0 + gap).max(TRY);
-                let row_of = ((long + gap) / pitch).floor();
-                let over = (long + gap - row_of * pitch).max(0.0);
-                let first = PLOT.x + over / 2.0;
-                let begun = plot_by(road, side, first.min(long / 2.0));
-                let bare = !self.houses.iter().any(|house| house.in_row(road, side))
-                    && begun.is_some_and(|plot| free(&plot.slab()));
-                let mut place = if bare { first } else { PLOT.x };
-                let mut last: Option<Slab> = None;
-                while place + PLOT.x <= long {
-                    let Some(plot) = plot_by(road, side, place) else {
-                        place += TRY;
-                        continue;
+                // The row each stretch between two crossings would have, in the middle of
+                // what it leaves over: the plots of it that are free are where houses go
+                // first.
+                let gap = gap.max(TRY - FRONTS[0]);
+                let mut next = wanted(road, side);
+                let mut row: Vec<(f32, f32)> = Vec::new();
+                for (from, to) in stretches(road, side, &grounds) {
+                    // Of a few, the one that leaves the least over, and on one side of a
+                    // street one with room for a guildhall.
+                    let mut best: (f32, Vec<(f32, f32)>) = (f32::INFINITY, Vec::new());
+                    for _ in 0..8 {
+                        let (mut one, mut far) = (Vec::new(), from);
+                        while let Some(wide) = fits(next().min(to - far)) {
+                            one.push((far, wide));
+                            far += wide + gap;
+                        }
+                        let over = (to + gap - far).max(0.0);
+                        let great = road.size != RoadSize::Street || side < 0.0 || one.iter().any(|it| it.1 == FRONTS[2]);
+                        let worse = if great { over } else { over + 60.0 };
+                        if worse < best.0 {
+                            one.iter_mut().for_each(|(low, _)| *low += over / 2.0);
+                            best = (worse, one);
+                        }
+                    }
+                    row.append(&mut best.1);
+                }
+                let mut found: Vec<Plot> = Vec::new();
+                let put = |found: &mut Vec<Plot>, low: f32, wide: f32| {
+                    let Some(plot) = plot_by(road, side, low, wide) else {
+                        return false;
                     };
                     let slab = plot.slab();
                     // On the inside of a bend they come nearer to one another.
-                    let clear = last.is_none_or(|last| !last.grown(-1.0).overlaps(&slab));
-                    if clear && free(&slab) {
-                        plots.push(plot);
-                        last = Some(slab);
-                        place += pitch;
-                    } else {
-                        place += TRY;
+                    let clear = found.last().is_none_or(|last| !last.slab().grown(-1.0).overlaps(&slab));
+                    let fits = clear && free(&slab);
+                    if fits {
+                        found.push(plot);
+                    }
+                    fits
+                };
+                for (low, wide) in row {
+                    put(&mut found, low, wide);
+                }
+                if found.is_empty() {
+                    // What others have cut up: the widest that there is room for.
+                    let mut low = 0.0;
+                    while low + FRONTS[0] <= long {
+                        let wide = next();
+                        let one = FRONTS.into_iter().rev().filter(|&front| front <= wide && low + front <= long);
+                        let one = one.into_iter().find(|&front| put(&mut found, low, front));
+                        low += one.map_or(TRY, |front| front + gap);
                     }
                 }
+                plots.append(&mut found);
             }
         }
         // Two roads that meet can each have a plot on the same ground.
@@ -303,7 +381,34 @@ impl Town {
                 kept.push(plot);
             }
         }
+        // Room for a wing is where it takes no ground of a road, a house or another plot.
+        let mut taken = grounds;
+        taken.extend(self.houses.iter().map(|house| house.slab().grown(-CROWDED)));
+        let plots: Vec<Slab> = kept.iter().map(|plot| plot.slab().grown(-CROWDED)).collect();
+        let lines: Vec<(Line, f32)> = self.roads.iter().map(|road| (road.line(), road.width)).collect();
+        for (k, plot) in kept.iter_mut().enumerate() {
+            plot.room.corner = plot.corner(&lines);
+            let deep = plot.ground(vec2(plot.room.wide, DEEP_WING) * 0.5);
+            let others = plots.iter().enumerate().filter(|&(other, _)| other != k).map(|(_, slab)| slab);
+            if deep.corners().iter().all(|&at| from_middle(at) < HOUSE_REACH)
+                && !taken.iter().chain(others).any(|slab| slab.near(&deep) && slab.overlaps(&deep))
+            {
+                plot.room.deep = DEEP_WING;
+            }
+        }
         kept
+    }
+
+    /// What is to stand on a plot: of a few throws, the one least like its neighbors.
+    fn choose(&self, plot: &Plot, rng: &mut Rng) -> Kind {
+        let count = |kind: Kind| self.houses.iter().filter(|house| house.kind == kind).count();
+        let near = |house: &&House| house.at.distance(plot.slab().at) < 420.0;
+        let near: Vec<Kind> = self.houses.iter().filter(near).map(|house| house.kind).collect();
+        // Two that share a thing or two are no matter: it is more that shows.
+        let like = |kind: &Kind| near.iter().map(|other| other.like(*kind).saturating_sub(1).pow(2)).sum::<u32>();
+        let throws: Vec<Kind> =
+            (0..6).map(|_| Kind::choose(&plot.room, self.houses.len(), count, rng)).collect();
+        throws.into_iter().min_by_key(like).unwrap_or(Kind::Tiled)
     }
 
     /// Begins a house on a plot, a little off its middle and a little askew, and gives
@@ -311,7 +416,9 @@ impl Town {
     fn settle(&mut self, plot: &Plot, kind: Kind, rng: &mut Rng) -> u32 {
         let id = self.ids.next_id();
         let along = plot.to_road.perpendicular();
-        let at = plot.at + along * rng.range_f32(-4.0, 4.0) - plot.to_road * rng.range_f32(0.0, 9.0);
+        // With its front by the road, however deep it is.
+        let at = plot.ground(kind.half()).at + along * rng.range_f32(-4.0, 4.0)
+            - plot.to_road * rng.range_f32(0.0, 6.0);
         let askew = rng.range_f32(-0.05, 0.05);
         let house = House {
             id,
@@ -333,6 +440,7 @@ impl Town {
 
     /// Houses rise, and when it is time another is begun.
     pub fn step(&mut self, tuning: &Tuning, rng: &mut Rng, events: &mut Vec<Event>) {
+        self.wind = (self.wind + 0.011) % TAU;
         for house in &mut self.houses {
             house.age = (house.age + 1).min(GROWING);
         }
@@ -341,18 +449,26 @@ impl Town {
             return;
         }
         self.wait = steps(tuning.house_every);
-        let plots = self.plots(tuning);
+        let mut plots = self.plots(tuning);
+        // A great building that is due goes where there is room for it, and until the town
+        // has grown to a guildhall the first place for one is kept free.
+        let count = |kind: Kind| self.houses.iter().filter(|house| house.kind == kind).count();
+        let great = |plot: &&Plot| Kind::great(&plot.room, self.houses.len(), count).is_some();
+        let due: Vec<Plot> = plots.iter().filter(great).copied().collect();
+        let hall = |plot: &Plot| plot.room.size == RoadSize::Street && plot.room.wide > FRONTS[2] - 0.5;
+        if !due.is_empty() {
+            plots = due;
+        } else if count(Kind::Guildhall) == 0
+            && let Some(kept) = plots.iter().position(hall)
+        {
+            plots.remove(kept);
+        }
         if plots.is_empty() {
             self.full = true;
             return;
         }
         let plot = plots[rng.index(plots.len())];
-        let mut kind = Kind::by(plot.size, rng);
-        // A second throw for a house like its neighbor.
-        let next_to = |house: &&House| house.at.distance(plot.at) < PLOT.x * 2.5;
-        if self.houses.iter().filter(next_to).any(|house| house.kind == kind) {
-            kind = Kind::by(plot.size, rng);
-        }
+        let kind = self.choose(&plot, rng);
         let id = self.settle(&plot, kind, rng);
         events.push(Event::HouseBegun { id, kind });
     }

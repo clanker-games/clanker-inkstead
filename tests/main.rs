@@ -5,5 +5,6 @@
 mod build;
 mod curves;
 mod dependencies;
+mod homes;
 mod roads;
 mod world;

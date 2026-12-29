@@ -12,6 +12,8 @@ v0.3, dated today, and commits nothing. -->
 ## Gameplay
 - A hamlet on a manuscript page, to move, turn and zoom around.
 - Draw footpaths, lanes and high streets, and houses are built along them by themselves.
+- Hardly two houses are alike: how wide a plot is, how deep, by what road and whether at a corner decides what is built on it.
+- Townhouses, shops, cottages with gardens, barns and windmills, and in a town that has grown a chapel and a guildhall.
 - Curved roads: switch them on, draw a road, then move the mouse to bend it and click.
 - Remove a road, and the houses that stood on it go too.
 

@@ -1,7 +1,7 @@
-# A house, its front to +y.
+# A building, its front to +y.
 # Written by `cargo run -q --example meshes`.
 
-solid thatched_base
+solid thatched_stone
 corner a -111.4 -87.6 0
 corner b 104.6 -87.6 0
 corner c 107.5 -88.7 93.9
@@ -282,7 +282,7 @@ ink fp fq I 1 fine
 ink fq fr I 1 fine
 ink fr fs I 1 fine
 
-solid thatched_rest_0
+solid thatched_0
 corner a -111.6 -91.7 94.2
 corner b 110.4 -91.7 89.8
 corner c 112.5 -92.5 162
@@ -725,7 +725,7 @@ ink jo jp M 0.9 fine
 ink jq jr I 1.1
 ink js jt I 1.1
 
-solid thatched_rest_1
+solid thatched_1
 corner a 104.9 93.7 153.7
 corner b 66.1 94.4 93.3
 corner c 60.2 94.3 97.5
@@ -1214,7 +1214,7 @@ ink iy iz I 1.1
 ink ji jj b 0.6 fine
 ink jo jp b 0.6 fine
 
-solid thatched_rest_2
+solid thatched_2
 corner a -110.6 -92.3 148.7
 corner b -110.2 -92.5 162
 corner c -111.7 0 264

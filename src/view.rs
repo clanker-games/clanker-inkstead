@@ -1,21 +1,23 @@
 //! What is seen: the camera, and how the town is drawn. It reads the state and
 //! changes none of it.
 //!
-//! The meshes are written by `examples/meshes.rs`, each with its lines of ink. The
+//! The meshes are written by `examples/meshes/`, each with its lines of ink. The
 //! things of one mesh are drawn one after another, which the GPU draws at once.
 
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::TAU;
 
 use engine::prelude::*;
 
 use crate::curve::Line;
+use crate::house_view;
 use crate::roads::RoadSize;
-use crate::town::{GROWING, House, Kind, Tree};
+use crate::town::Tree;
 use crate::{CANVAS, Tuning, World, menu, road_view};
 
-/// The way the light lies: high enough to lie along no roof. A roof it lies along is
-/// specked with its own shadow from far off, on the GPU.
-const LIGHT: Vec3 = vec3(-0.5, 0.52, 0.84);
+/// The way the light lies: high enough to lie along no roof of the common pitch, 1.25. A
+/// roof it lies along is specked with its own shadow from far off, on the GPU, which the
+/// steeper end of a hipped one can still be on a slanting road.
+const LIGHT: Vec3 = vec3(-0.5, 0.52, 1.0);
 
 /// The page, and the ink its words are in.
 pub const PAGE: Color = Color::hex(0xf0_e3_c2);
@@ -46,38 +48,6 @@ const ANGLE: f32 = 0.6;
 /// foot, over the end of the trunk.
 const CLUMPS: u32 = 15;
 const CROWN: Vec3 = vec3(6.0, 1.0, 112.0);
-
-/// What a kind of house is made of: the meshes of its ground floor, whether that is
-/// of stone, those of what covers one slope of its roof, and the rest.
-struct Parts {
-    base: &'static str,
-    stone: bool,
-    skin: &'static [&'static str],
-    rest: &'static [&'static str],
-}
-
-const fn parts(kind: Kind) -> Parts {
-    match kind {
-        Kind::Tiled => Parts {
-            base: "tiled_base",
-            stone: false,
-            skin: &["tiled_skin_0", "tiled_skin_1"],
-            rest: &["tiled_rest_0", "tiled_rest_1", "tiled_rest_2"],
-        },
-        Kind::Slated => Parts {
-            base: "slated_base",
-            stone: true,
-            skin: &["slated_skin"],
-            rest: &["slated_rest_0", "slated_rest_1", "slated_rest_2"],
-        },
-        Kind::Thatched => Parts {
-            base: "thatched_base",
-            stone: true,
-            skin: &["thatched_skin"],
-            rest: &["thatched_rest_0", "thatched_rest_1", "thatched_rest_2"],
-        },
-    }
-}
 
 /// The clumps of a crown from dark to light, near and far.
 const NEAR: [&str; 3] = ["clump_0", "clump_1", "clump_2"];
@@ -195,62 +165,18 @@ fn draw_ground(world: &World, d: &mut DrawList) {
     }
 }
 
-/// How large a house is drawn: it springs up from its foot as it is built.
-fn size_of(house: &House) -> f32 {
-    let left = 1.0 - house.age as f32 / GROWING as f32;
-    house.scale * (1.0 - 0.9 * left * left * left)
-}
-
-fn draw_houses(world: &World, d: &mut DrawList) {
-    for kind in Kind::ALL {
-        let parts = parts(kind);
-        let of_kind = || world.town.houses.iter().filter(|house| house.kind == kind);
-        // A unit over the ground, so that the line of its foot is seen.
-        for house in of_kind() {
-            let base = d
-                .solid(parts.base, house.at.at_height(1.0))
-                .turn(house.facing)
-                .scale(size_of(house));
-            let base = if parts.stone {
-                base.surface("stones")
-            } else {
-                base
-            };
-            base.tag("house", house.id);
-        }
-        for name in parts.rest {
-            for house in of_kind() {
-                d.solid(name, house.at.at_height(1.0))
-                    .turn(house.facing)
-                    .scale(size_of(house))
-                    .tag("house", house.id);
-            }
-        }
-        // What covers the one slope of the roof covers the other, half round.
-        for name in parts.skin {
-            for house in of_kind() {
-                for turn in [house.facing, house.facing + PI] {
-                    d.solid(name, house.at.at_height(1.0))
-                        .turn(turn)
-                        .scale(size_of(house))
-                        .no_shadow()
-                        .tag("house", house.id);
-                }
-            }
-        }
-    }
-}
-
 fn draw_trees(world: &World, camera: &Camera3, d: &mut DrawList) {
     let pixels = pixels();
     // The clumps with their mesh, so that those of one are drawn at once.
     let mut clumps: Vec<(&str, Vec3, f32, f32, u32)> = Vec::new();
     for tree in &world.town.trees {
-        let (at, turn) = (tree.at.at_height(0.0), Turn3::about_z(tree.turn));
-        d.solid("trunk", at)
+        d.solid("trunk", tree.at.at_height(0.0))
             .turn(tree.turn)
             .scale(tree.scale)
             .tag("tree", tree.id);
+    }
+    for tree in &world.town.trees {
+        let (at, turn) = (tree.at.at_height(0.0), Turn3::about_z(tree.turn));
         d.solid("core", at + turn.apply(CROWN) * tree.scale)
             .scale(1.75 * tree.scale)
             .tag("tree", tree.id);
@@ -282,7 +208,7 @@ pub fn draw(world: &World, d: &mut DrawList) {
         .shadows((far * 0.8).clamp(420.0, 2600.0))
         .shadow_steps(world.tuning.shadow_steps);
     draw_ground(world, d);
-    draw_houses(world, d);
+    house_view::draw(&world.town, d);
     draw_trees(world, &camera, d);
     road_view::draw_hand(world, &world.build, &world.tuning, d);
     d.end_scene();
@@ -292,7 +218,7 @@ pub fn draw(world: &World, d: &mut DrawList) {
     menu::draw_hints(world, d);
 }
 
-/// By the end of the road that is drawn: why it cannot be laid, or what it costs.
+/// By the pointer: why the road that is drawn cannot be laid, or what it costs.
 fn draw_word(world: &World, camera: &Camera3, d: &mut DrawList) {
     let (build, town) = (&world.build, &world.town);
     let houses = |count: usize| match count {
@@ -306,10 +232,13 @@ fn draw_word(world: &World, camera: &Camera3, d: &mut DrawList) {
         on(place).map(|at| vec2(at.x, at.y.max(quill) + 26.0))
     };
     if let Some(plan) = build.plan(town, &world.tuning) {
-        let Some(at) = by(plan.curve.to) else { return };
+        let bending = build.draft.as_ref().is_some_and(|draft| draft.end.is_some());
+        let place = build.hover.filter(|_| bending).unwrap_or(plan.curve.to);
+        let Some(at) = by(place) else { return };
         let gone = town.in_the_way(&plan).count();
         // A road just begun is short, and that is no fault yet.
-        let begun = plan.curve.from.distance(plan.curve.to) < plan.width / 2.0 + 60.0;
+        let short = plan.curve.from.distance(plan.curve.to) < plan.width / 2.0 + 60.0;
+        let begun = short && !bending;
         match plan.refusal {
             Some(why) if !begun || build.refused.is_some() => menu::slip(at, why.words(), KEYS, d),
             None if gone > 0 => menu::slip(at, &houses(gone), KEYS, d),

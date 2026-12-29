@@ -80,6 +80,11 @@ pub struct Draft {
     pub end: Option<(Vec2, Vec2)>,
 }
 
+/// Whether a road that is refused for it straight is refused for it however it bends.
+fn ends_it(why: Refusal) -> bool {
+    matches!(why, Refusal::Short | Refusal::OffTheGreen)
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Build {
     pub tool: Option<Tool>,
@@ -105,7 +110,11 @@ impl Build {
         let width = tuning.road(size).width;
         let roads = &town.roads;
         let Some((end, ground)) = draft.end else {
-            return Some(roads::plan(roads, size, width, draft.from, to));
+            let mut plan = roads::plan(roads, size, width, draft.from, to);
+            if self.curved {
+                plan.refusal = plan.refusal.filter(|&why| ends_it(why));
+            }
+            return Some(plan);
         };
         let ends = [draft.from, end].map(|place| roads::snap(roads, place, width));
         let curve: Curve = roads::bent(roads, ends[0], ends[1], to - ground);
@@ -158,7 +167,10 @@ impl Build {
             }
         }
 
-        let on_curve = input.pointer.is_some_and(menu::on_curve);
+        // A road that waits for its bend has the whole of the canvas, the menu too: to
+        // bend it toward the foot of the page the pointer goes there.
+        let bending = self.draft.as_ref().is_some_and(|draft| draft.end.is_some());
+        let on_curve = !bending && input.pointer.is_some_and(menu::on_curve);
         if pressed.held(CURVED) || pressed.mouse_left && on_curve {
             self.curved = !self.curved;
             // One that waits for its bend is given up.
@@ -166,7 +178,7 @@ impl Build {
         }
 
         let over = input.pointer.and_then(menu::at);
-        let on_menu = input.pointer.is_some_and(menu::covers);
+        let on_menu = !bending && input.pointer.is_some_and(menu::covers);
         // What the player saw as the button was let go.
         let shown = self.hover;
         self.hover = if on_menu { None } else { hover };
@@ -276,10 +288,9 @@ impl Build {
         });
     }
 
-    /// Sets the other end of a curved road, or says why not. What else is wrong with
-    /// the straight road there can be right once it is bent.
+    /// Sets the other end of a curved road, or says why not.
     fn set_end(&mut self, plan: &Plan, events: &mut Vec<Event>) -> bool {
-        if let Some(why @ (Refusal::Short | Refusal::OffTheGreen)) = plan.refusal {
+        if let Some(why) = plan.refusal.filter(|&why| ends_it(why)) {
             self.refuse(why, events);
             return false;
         }

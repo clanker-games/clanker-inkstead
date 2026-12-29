@@ -56,28 +56,32 @@ fn the_view_stays_over_the_land() {
 fn the_camera_is_over_every_roof_at_its_nearest() {
     let world = after(1, "zoom_in:200");
     let assets = Assets::of::<World>().expect("the assets load");
-    let highest = assets
-        .meshes()
-        .filter(|mesh| ["tiled", "slated", "thatched"].iter().any(|kind| mesh.name().starts_with(kind)))
-        .flat_map(|mesh| mesh.corners().to_vec())
-        .fold(0.0, |high: f32, corner| high.max(corner.height));
-    assert!(highest > 250.0, "a house is {highest} high");
-    let largest = world.town.houses.iter().fold(1.1, |large: f32, house| large.max(house.scale));
+    let highest = crate::homes::kinds().into_iter().fold((0.0, None), |most: (f32, _), (kind, id)| {
+        let high = crate::homes::bounds(assets, kind, id).1.z;
+        if high > most.0 { (high, Some(kind)) } else { most }
+    });
+    assert!(highest.0 > 450.0, "{highest:?}");
     let eye = world.view.camera(&world.tuning).from.z;
-    assert!(eye > highest * largest + 20.0, "the eye is at {eye}, a roof at {}", highest * largest);
+    // No house is drawn larger than its shapes.
+    assert!(world.town.houses.iter().all(|house| house.scale <= 1.0));
+    assert!(eye > highest.0 + 20.0, "the eye is at {eye}, a roof at {highest:?}");
 }
 
 #[test]
-fn a_hamlet_has_seven_houses_and_no_two_neighbors_of_a_kind() {
+fn a_hamlet_has_a_row_of_houses_on_each_side_and_hardly_two_alike_side_by_side() {
+    let (mut pairs, mut alike) = (0, 0);
     for seed in 1..=50 {
         let town = World::new(seed, Tuning::default()).town;
-        assert_eq!((town.houses.len(), town.roads.len()), (7, 1), "seed {seed}");
+        let count = town.houses.len();
+        assert!((6..=11).contains(&count) && town.roads.len() == 1, "seed {seed}: {count}");
         assert!(town.trees.len() > 25, "seed {seed}: {} trees", town.trees.len());
         for pair in town.houses.windows(2) {
             let side_by_side = pair[0].at.distance(pair[1].at) < 300.0;
-            assert!(!side_by_side || pair[0].kind != pair[1].kind, "seed {seed}: {pair:?}");
+            pairs += usize::from(side_by_side);
+            alike += usize::from(side_by_side && pair[0].kind.like(pair[1].kind) > 3);
         }
     }
+    assert!(pairs > 150 && alike * 20 < pairs, "{alike} of {pairs} pairs are alike");
     let of = |seed| World::new(seed, Tuning::default()).town;
     assert_eq!(of(3), of(3));
     assert_ne!(of(3), of(4));
