@@ -1,0 +1,203 @@
+//! The build menu and the mouse: what a press, a drag, a click and each key do, all
+//! through scripts of input, as a player would.
+
+use engine::prelude::*;
+use inkstead::build::Tool;
+use inkstead::roads::{Refusal, RoadSize};
+use inkstead::{CANVAS, Event, Tuning, World, menu};
+
+fn play(script: &str) -> (World, Vec<Event>) {
+    let script = Script::parse_for::<World>(script).unwrap_or_else(|error| panic!("{script}: {error:?}"));
+    let run = Run::<World>::new(1, Tuning::default(), script);
+    let mut runner = run.runner();
+    runner.run_to(run.end());
+    let events = runner.events().iter().map(|event| event.event.clone()).collect();
+    (runner.into_state(), events)
+}
+
+/// The pixel a place on the ground is drawn at as the game begins.
+fn at(x: f32, y: f32) -> String {
+    let (world, _) = play("wait:1");
+    let camera = world.view.camera(&world.tuning);
+    let on = camera.project(vec3(x, y, 0.0), CANVAS).expect("it is before the camera");
+    let (x, y) = (on.x.floor() as i32, on.y.floor() as i32);
+    assert!(!menu::covers((x, y)) && x > 0 && y > 0 && x < CANVAS.0 as i32, "{x},{y}");
+    format!("{x},{y}")
+}
+
+fn on_card(place: usize) -> String {
+    let middle = menu::card(place).center();
+    format!("{},{}", middle.x as i32, middle.y as i32)
+}
+
+fn laid(events: &[Event]) -> Vec<RoadSize> {
+    let size = |event: &Event| match event {
+        Event::RoadLaid { size, .. } => Some(*size),
+        _ => None,
+    };
+    events.iter().filter_map(size).collect()
+}
+
+#[test]
+fn the_ground_under_a_pixel_is_drawn_at_that_pixel() {
+    for script in ["wait:1", "zoom_in:200", "zoom_out+turn_left:200", "zoom_out+left:400"] {
+        let (world, _) = play(script);
+        let camera = world.view.camera(&world.tuning);
+        for pixel in [(0, 0), (639, 0), (320, 180), (17, 300), (639, 359)] {
+            let ground = world.view.ground_at(&world.tuning, pixel).expect("it looks down");
+            let back = camera.project(ground.at_height(0.0), CANVAS).expect("before the camera");
+            let far = back.distance(vec2(pixel.0 as f32 + 0.5, pixel.1 as f32 + 0.5));
+            assert!(far < 0.02, "{script}, {pixel:?}: {far} pixels off");
+        }
+    }
+}
+
+#[test]
+fn a_card_and_its_key_take_a_tool_and_put_it_away() {
+    for (place, tool) in Tool::ALL.into_iter().enumerate() {
+        let click = format!("mouse_left@{}:3", on_card(place));
+        assert_eq!(play(&click).0.build.tool, Some(tool));
+        assert_eq!(play(&format!("{click} wait:2 {click}")).0.build.tool, None);
+        let key = tool.act().1.trim_matches(['{', '}']).to_string();
+        assert_eq!(play(&format!("{key}:5")).0.build.tool, Some(tool));
+        assert_eq!(play(&format!("{key} wait {key}")).0.build.tool, None);
+        assert_eq!(play(&format!("{click} wait:2 mouse_right:2")).0.build.tool, None);
+    }
+    // From one card to another, and the panel between them is not the ground.
+    let two = format!("mouse_left@{} wait mouse_left@{}", on_card(0), on_card(2));
+    assert_eq!(play(&two).0.build.tool, Some(Tool::Road(RoadSize::Street)));
+}
+
+#[test]
+fn a_drag_lays_a_road_of_the_size_taken() {
+    let (from, to) = (at(-300.0, 260.0), at(-300.0, -600.0));
+    for (place, size) in RoadSize::ALL.into_iter().enumerate() {
+        let script = format!(
+            "mouse_left@{} wait mouse_left@{from}:3 mouse_left@320,100:3 mouse_left@{to}:3 wait@{to}:2",
+            on_card(place),
+        );
+        let (world, events) = play(&script);
+        assert_eq!(laid(&events), [size], "{events:?}");
+        let road = world.town.roads.last().expect("the road");
+        assert_eq!((road.size, road.width), (size, world.tuning.road(size).width));
+        // It went over the lane, which is in two pieces, as it is itself.
+        assert_eq!(world.town.roads.len(), 4);
+        assert_eq!((&world.build.draft, world.build.tool), (&None, Some(Tool::Road(size))));
+    }
+}
+
+#[test]
+fn clicks_lay_a_road_with_corners() {
+    let (a, b, c) = (at(700.0, 300.0), at(700.0, -300.0), at(300.0, -700.0));
+    let clicks = format!("lane wait@{a} mouse_left@{a}:2 wait@{a}:9 wait@{b}:9 mouse_left@{b}:2 wait@{b}:9 mouse_left@{c}:2 wait@{c}:4");
+    let (world, events) = play(&clicks);
+    assert_eq!(laid(&events).len(), 2, "{events:?}");
+    let roads = &world.town.roads;
+    assert_eq!(roads[roads.len() - 2].to, roads[roads.len() - 1].from);
+    assert!(world.build.draft.is_some());
+
+    // The right button ends the line and keeps the tool, and again puts it away.
+    let (world, _) = play(&format!("{clicks} mouse_right@{c}"));
+    assert_eq!((&world.build.draft, world.build.tool), (&None, Some(Tool::Road(RoadSize::Lane))));
+    let (world, _) = play(&format!("{clicks} mouse_right@{c} wait mouse_right@{c}"));
+    assert_eq!(world.build.tool, None);
+}
+
+#[test]
+fn nothing_is_laid_with_no_tool_or_from_the_menu_or_let_go_on_it() {
+    let (from, to, card) = (at(-200.0, -450.0), at(300.0, -750.0), on_card(1));
+    let (_, events) = play(&format!("lane wait mouse_left@{from}:3 mouse_left@{to}:3 wait@{to}"));
+    assert_eq!(laid(&events).len(), 1, "there it could be laid: {events:?}");
+    for script in [
+        format!("mouse_left@{from}:3 mouse_left@{to}:3 wait@{to}"),
+        format!("lane mouse_left@{card}:3 wait@{card} mouse_left@{to}:3 wait@{to}"),
+        format!("lane wait mouse_left@{from}:3 mouse_left@{card}:3 wait@{card}:3"),
+        format!("lane wait mouse_left@{from}:3 mouse_left@{to}:3 mouse_left+mouse_right@{to} wait@{to}"),
+    ] {
+        let (world, events) = play(&script);
+        assert_eq!((laid(&events).len(), world.town.roads.len()), (0, 1), "{script}");
+        assert_eq!(world.build.draft, None, "{script}");
+    }
+}
+
+#[test]
+fn a_road_that_is_refused_is_not_laid_and_says_why() {
+    let (from, to) = (at(-400.0, 0.0), at(400.0, 0.0));
+    let (world, events) = play(&format!("lane wait mouse_left@{from}:3 mouse_left@{to}:3 wait@{to}:3"));
+    assert!(events.contains(&Event::RoadRefused { why: Refusal::Sharp }), "{events:?}");
+    assert_eq!(world.town.roads.len(), 1);
+    assert!(world.build.refused.is_some());
+    let mut list = DrawList::new();
+    world.draw(&mut list);
+    assert!(list.tagged("slip").count() > 0);
+}
+
+#[test]
+fn a_click_removes_a_road_and_the_houses_only_it_had() {
+    // The lane shows between its two rows, and past its end.
+    let end = at(545.0, 0.0);
+    let (world, events) = play(&format!("remove wait@{end} mouse_left@{end}"));
+    assert_eq!((world.town.roads.len(), world.town.houses.len()), (0, 0));
+    assert!(matches!(events[..], [.., Event::RoadTakenUp { .. }]), "{events:?}");
+}
+
+/// A 2D command that does not scale would have the window show the menu enlarged from
+/// the canvas, and blurred, with no error.
+#[test]
+fn the_menu_is_drawn_at_the_size_of_the_window() {
+    let (from, to) = (at(-300.0, 260.0), at(-300.0, -600.0));
+    for script in ["wait:2", "remove:2", &format!("lane wait mouse_left@{from}:3 mouse_left@{to}:3")] {
+        let (world, _) = play(script);
+        let mut list = DrawList::new();
+        world.draw(&mut list);
+        world.draw_cursor(0, Some((200, 200)), &mut list);
+        assert!(list.scaled(12).is_some(), "{script}");
+    }
+}
+
+/// The view moved under a pointer that was still, and the road was taken for a click.
+#[test]
+fn a_road_drawn_by_moving_the_view_is_laid_as_the_button_is_let_go() {
+    let from = at(-300.0, 260.0);
+    let script = format!("lane wait@{from} mouse_left@{from}:3 mouse_left+up@{from}:40 mouse_left@{from}:3 wait@{from}:3");
+    let (world, events) = play(&script);
+    assert_eq!(laid(&events).len(), 1, "{events:?}");
+    assert_eq!(world.build.draft, None);
+    // And with nothing moved it is a click.
+    let (world, events) = play(&format!("lane wait@{from} mouse_left@{from}:30 wait@{from}:3"));
+    assert!(laid(&events).is_empty() && world.build.draft.is_some_and(|draft| draft.by_clicks));
+}
+
+/// As after the engine's own menu, which has the button let go somewhere else.
+#[test]
+fn a_road_ends_where_it_was_last_shown() {
+    let (from, to, away) = (at(-300.0, 260.0), at(-300.0, -600.0), at(500.0, 100.0));
+    let script = format!("lane wait@{from} mouse_left@{from}:2 mouse_left@{to}:8 wait@{away}:2");
+    let (world, events) = play(&script);
+    assert_eq!(laid(&events).len(), 1, "{events:?}");
+    let ends = world.town.roads.iter().flat_map(|road| [road.from, road.to]);
+    let near = |place: Vec2| ends.clone().any(|end| end.distance(place) < 40.0);
+    assert!(near(vec2(-300.0, -600.0)) && !near(vec2(500.0, 100.0)));
+}
+
+#[test]
+fn a_refusal_is_told_and_then_gone() {
+    let from = at(-300.0, 260.0);
+    let twice = format!("lane wait@{from} mouse_left@{from}:3 wait@{from}:5 mouse_left@{from}:3 wait@{from}:3");
+    let slips = |world: &World| {
+        let mut list = DrawList::new();
+        world.draw(&mut list);
+        list.tagged("slip").count()
+    };
+    let (world, events) = play(&twice);
+    assert!(events.contains(&Event::RoadRefused { why: Refusal::Short }));
+    assert!(slips(&world) > 0);
+    let (world, _) = play(&format!("{twice} mouse_right@{from}:2 wait@{from}:3"));
+    assert_eq!((world.build.refused, slips(&world)), (None, 0));
+
+    // On the green, and past where a road can go.
+    let edge = "lane zoom_out:200 wait@551,53 mouse_left@551,53:3 wait@551,53:2";
+    let (world, events) = play(edge);
+    assert!(events.contains(&Event::RoadRefused { why: Refusal::OffTheGreen }));
+    assert!(slips(&world) > 0);
+}

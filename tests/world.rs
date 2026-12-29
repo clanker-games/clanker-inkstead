@@ -47,7 +47,7 @@ fn a_script_moves_turns_and_zooms_the_view() {
 
 #[test]
 fn the_view_stays_over_the_land() {
-    let view = after(1, "zoom_out+right:400").view;
+    let view = after(1, "zoom_out+right:200").view;
     assert!(view.at.x.abs() == LAND || view.at.y.abs() == LAND, "{view:?}");
 }
 
@@ -71,9 +71,10 @@ fn the_camera_is_over_every_roof_at_its_nearest() {
 fn a_hamlet_has_seven_houses_and_no_two_neighbors_of_a_kind() {
     for seed in 1..=50 {
         let town = World::new(seed, Tuning::default()).town;
-        assert_eq!((town.houses.len(), town.trees.len()), (7, 8), "seed {seed}");
+        assert_eq!((town.houses.len(), town.roads.len()), (7, 1), "seed {seed}");
+        assert!(town.trees.len() > 25, "seed {seed}: {} trees", town.trees.len());
         for pair in town.houses.windows(2) {
-            let side_by_side = pair[1].id == pair[0].id + 1 && pair[1].id != 4;
+            let side_by_side = pair[0].at.distance(pair[1].at) < 300.0;
             assert!(!side_by_side || pair[0].kind != pair[1].kind, "seed {seed}: {pair:?}");
         }
     }
@@ -96,7 +97,10 @@ fn every_house_is_seen_from_where_the_game_begins() {
 /// give the script what brings each kind of screen up.
 #[test]
 fn every_frame_with_a_scene_is_drawn_on_the_gpu() {
-    let script = Script::parse_for::<World>("wait:30 right:30 zoom_in:80 turn_left:30 zoom_out:150").expect("a valid script");
+    let script = "wait:10 right:10 zoom_in:40 turn_left:10 zoom_out:60 lane wait@300,60:3 \
+                  mouse_left@300,60:3 mouse_left@500,90:5 wait@500,90:20 mouse_left@320,100:2 \
+                  mouse_left@420,250:3 wait@420,250:9 remove wait@400,75:5";
+    let script = Script::parse_for::<World>(script).expect("a valid script");
     let run = Run::<World>::new(1, Tuning::default(), script);
     let mut runner = run.runner();
     for frame in 0..=run.end() {

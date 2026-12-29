@@ -1153,7 +1153,7 @@ fn trees() -> String {
     text
 }
 
-/// The green the houses stand on, the lane and the grass.
+/// The green the houses stand on, what roads are made of, and the grass.
 fn ground() -> String {
     let mut text = String::new();
     let mut green = Sheet::default();
@@ -1170,8 +1170,7 @@ fn ground() -> String {
             [r * square * 0.9 * a.cos(), r * square * 0.9 * a.sin(), 0.0]
         })
         .collect();
-    // So thin that it is not taken as far toward the eye as a lane lies over it, at
-    // the scale of the town's: from high up it is as wide as the least a line is.
+    // From high up it is as wide as the least a line is.
     green.piece(Some(("outline", "f 0.25")), |piece| {
         for k in 0..rim.len() {
             piece.tri(
@@ -1182,36 +1181,66 @@ fn ground() -> String {
     });
     write("green", &green, &mut text);
 
-    let mut lane = Sheet::default();
-    let side = |s: f64| -> Vec<V> {
-        (0..=16)
-            .map(|k| {
-                let t = f64::from(k) / 16.0;
-                let wave = 5.0 * (t * TAU * 2.0 + s).sin() + 2.5 * (t * TAU * 5.0).sin();
-                [t * 1024.0 - 512.0, s * 62.0 + wave, 1.0]
-            })
-            .collect()
-    };
-    let (a, b) = (side(1.0), side(-1.0));
-    lane.plain(|piece| {
-        for k in 0..16 {
-            piece.quad([a[k], a[k + 1], b[k + 1], b[k]], Paint('R', 0, 0));
-        }
-    });
-    lane.line(&a, "I 1.8");
-    lane.line(&b, "I 1.8");
-    // Ruts, which come and go.
+    // The end of a road, a round 100 units from its middle to its rim, in the ink
+    // and in each road's color: a road's strips are blocks, in `road_view.rs`.
+    for (name, key) in [
+        ("end_ink", 'I'),
+        ("end_path", 'M'),
+        ("end_lane", 'R'),
+        ("end_street", 's'),
+        ("end_ghost", 'B'),
+    ] {
+        let mut end = Sheet::default();
+        let at = |k: usize| {
+            let a = k as f64 / 36.0 * TAU;
+            [100.0 * a.cos(), 100.0 * a.sin(), 0.0]
+        };
+        end.plain(|piece| {
+            piece.fan(&(0..36).map(at).collect::<Vec<V>>(), Paint(key, 0, 0));
+        });
+        write(name, &end, &mut text);
+    }
+    // What is drawn on a road, along x: a path's worn line and its pebbles, a lane's
+    // ruts, and the setts of a street.
     let mut rng = Rng(5);
-    for k in 0..12 {
-        let x = -500.0 + f64::from(k) * 84.0 + rng.range(0.0, 20.0);
-        let y = if k % 2 == 0 { 1.0 } else { -1.0 } * rng.range(8.0, 44.0);
-        let l = rng.range(26.0, 60.0);
+    let mut path = Sheet::default();
+    for (x, y, l) in [(-38.0, -4.0, 34.0), (6.0, 5.0, 30.0)] {
+        path.line(
+            &[[x, y, 0.0], [x + l / 2.0, y + 1.6, 0.0], [x + l, y, 0.0]],
+            "v 1.3 fine",
+        );
+    }
+    for (x, y) in [(-16.0, 10.0), (22.0, -11.0), (38.0, 12.0)] {
+        path.line(&[[x, y, 0.0], [x + 3.5, y - 1.5, 0.0]], "v 2.2 fine");
+    }
+    write("marks_path", &path, &mut text);
+    let mut lane = Sheet::default();
+    for (k, y) in [-24.0, 21.0, -29.0, 27.0].into_iter().enumerate() {
+        let x = -54.0 + 27.0 * k as f64 + rng.range(-5.0, 5.0);
+        let l = rng.range(28.0, 50.0);
         lane.line(
-            &[[x, y, 1.6], [x + l / 2.0, y + 1.5, 1.6], [x + l, y, 1.6]],
+            &[[x, y, 0.0], [x + l / 2.0, y + 1.5, 0.0], [x + l, y, 0.0]],
             "M 1.4 fine",
         );
     }
-    write("lane", &lane, &mut text);
+    write("marks_lane", &lane, &mut text);
+    let mut street = Sheet::default();
+    for row in 0..3 {
+        for column in 0..7 {
+            // Some setts are worn smooth, and are not drawn.
+            if rng.f() < 0.45 {
+                continue;
+            }
+            let x = -22.0 + 21.0 * f64::from(row) + rng.range(-2.0, 2.0);
+            let y = -63.0 + 21.0 * f64::from(column) + if row % 2 == 0 { 0.0 } else { 9.0 };
+            let bow = rng.range(3.0, 5.0);
+            street.line(
+                &[[x, y - 7.5, 0.0], [x + bow, y, 0.0], [x, y + 7.5, 0.0]],
+                "2 1.6 fine",
+            );
+        }
+    }
+    write("marks_street", &street, &mut text);
 
     let mut grass = Sheet::default();
     let mut rng = Rng(77);
@@ -1274,7 +1303,7 @@ fn main() {
     );
     save(
         "ground.mesh",
-        "The green, a piece of lane and some grass.",
+        "The green, the parts of roads and some grass.",
         &ground(),
     );
 }

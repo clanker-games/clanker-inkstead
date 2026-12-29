@@ -8,8 +8,10 @@ use std::f32::consts::{PI, TAU};
 
 use engine::prelude::*;
 
-use crate::town::{Kind, Tree};
-use crate::{CANVAS, Tuning, World};
+use crate::ground::nearest;
+use crate::roads::RoadSize;
+use crate::town::{GROWING, House, Kind, Tree};
+use crate::{CANVAS, Tuning, World, menu, road_view};
 
 /// The way the light lies: high enough to lie along no roof. A roof it lies along is
 /// specked with its own shadow from far off, on the GPU.
@@ -17,8 +19,25 @@ const LIGHT: Vec3 = vec3(-0.5, 0.52, 0.84);
 
 /// The page, and the ink its words are in.
 pub const PAGE: Color = Color::hex(0xf0_e3_c2);
-const WORDS: Color = Color::hex(0x33_21_1a);
-const KEYS: Color = Color::hex(0x9d_3a_2a);
+pub const WORDS: Color = Color::hex(0x33_21_1a);
+pub const KEYS: Color = Color::hex(0x9d_3a_2a);
+
+/// The ink round a road, and a road's own color: `ink`, `lime_0`, `lane` and `stone`
+/// of the palette, as the ends in `ground.mesh` have them.
+pub const fn casing() -> Color {
+    WORDS
+}
+
+pub const fn fill(size: RoadSize) -> Color {
+    match size {
+        RoadSize::Path => Color::hex(0xbd_9a_70),
+        RoadSize::Lane => Color::hex(0xec_d9_b0),
+        RoadSize::Street => Color::hex(0xd5_cc_c0),
+    }
+}
+
+/// How much larger than its mesh the green is drawn.
+const GREEN: f32 = 3.0;
 
 /// The camera's angle of view from the top of the canvas to the bottom.
 const ANGLE: f32 = 0.6;
@@ -99,10 +118,38 @@ impl View {
             .angle(ANGLE)
             .near(4.0 + far * 0.03)
     }
+
+    /// The place on the ground under the middle of a pixel of the canvas, or None
+    /// where the pixel looks over the ground.
+    pub fn ground_at(&self, tuning: &Tuning, (x, y): (i32, i32)) -> Option<Vec2> {
+        let view = engine::scene::View::new(&self.camera(tuning), CANVAS)?;
+        let (right, up, ahead) = (view.right(), view.up(), view.forward());
+        let (middle_x, middle_y) = view.center();
+        let across = (f64::from(x) + 0.5 - middle_x) / view.zoom();
+        let down = (f64::from(y) + 0.5 - middle_y) / view.zoom();
+        let way = [0, 1, 2].map(|k| ahead[k] + right[k] * across - up[k] * down);
+        let from = view.from();
+        if way[2] > -0.02 {
+            return None;
+        }
+        let far = -from[2] / way[2];
+        Some(vec2((from[0] + way[0] * far) as f32, (from[1] + way[1] * far) as f32))
+    }
+
+    /// How many units a pixel of the canvas covers at what the camera looks at.
+    fn unit(&self, tuning: &Tuning) -> f32 {
+        self.distance(tuning) / pixels()
+    }
+}
+
+/// The pixels of the canvas a unit covers, a unit from the camera.
+fn pixels() -> f32 {
+    let (sin, cos) = trig::sin_cos(ANGLE / 2.0);
+    CANVAS.1 as f32 / 2.0 * cos / sin
 }
 
 /// A number from 0 to 1 that belongs to a thing: the same in every frame.
-fn chance(id: u32, salt: u32) -> f32 {
+pub fn chance(id: u32, salt: u32) -> f32 {
     let mut n = id.wrapping_mul(0x9e37_79b1) ^ salt.wrapping_mul(0x85eb_ca77);
     n = (n ^ (n >> 15)).wrapping_mul(0x2c1b_3c6d);
     n = (n ^ (n >> 12)).wrapping_mul(0x297a_2d39);
@@ -110,7 +157,7 @@ fn chance(id: u32, salt: u32) -> f32 {
 }
 
 /// From -1 to 1.
-fn either(id: u32, salt: u32) -> f32 {
+pub fn either(id: u32, salt: u32) -> f32 {
     chance(id, salt) * 2.0 - 1.0
 }
 
@@ -132,17 +179,26 @@ fn clump(tree: &Tree, turn: Turn3, k: u32) -> (usize, Vec3, f32, f32) {
 
 fn draw_ground(world: &World, d: &mut DrawList) {
     d.solid("green", Vec3::ZERO)
-        .scale(1.1)
+        .scale(GREEN)
         .no_shadow()
         .tag("green", 0);
-    for x in [-512.0, 512.0] {
-        d.solid("lane", vec3(x, 0.0, 0.0)).no_shadow().tag("lane", 0);
-    }
+    road_view::draw(&world.town, world.view.unit(&world.tuning), d);
     for tree in &world.town.trees {
-        d.solid("grass", vec3(tree.at.x - 70.0, tree.at.y, 0.0))
-            .no_shadow()
-            .tag("grass", tree.id);
+        let at = tree.at - vec2(70.0, 0.0);
+        // No tuft grows on a road.
+        let clear = world.town.roads.iter().all(|road| {
+            nearest(road.from, road.to, at).distance(at) > road.width / 2.0 + 125.0
+        });
+        if clear {
+            d.solid("grass", at.at_height(0.0)).no_shadow().tag("grass", tree.id);
+        }
     }
+}
+
+/// How large a house is drawn: it springs up from its foot as it is built.
+fn size_of(house: &House) -> f32 {
+    let left = 1.0 - house.age as f32 / GROWING as f32;
+    house.scale * (1.0 - 0.9 * left * left * left)
 }
 
 fn draw_houses(world: &World, d: &mut DrawList) {
@@ -154,7 +210,7 @@ fn draw_houses(world: &World, d: &mut DrawList) {
             let base = d
                 .solid(parts.base, house.at.at_height(1.0))
                 .turn(house.facing)
-                .scale(house.scale);
+                .scale(size_of(house));
             let base = if parts.stone {
                 base.surface("stones")
             } else {
@@ -166,7 +222,7 @@ fn draw_houses(world: &World, d: &mut DrawList) {
             for house in of_kind() {
                 d.solid(name, house.at.at_height(1.0))
                     .turn(house.facing)
-                    .scale(house.scale)
+                    .scale(size_of(house))
                     .tag("house", house.id);
             }
         }
@@ -176,7 +232,7 @@ fn draw_houses(world: &World, d: &mut DrawList) {
                 for turn in [house.facing, house.facing + PI] {
                     d.solid(name, house.at.at_height(1.0))
                         .turn(turn)
-                        .scale(house.scale)
+                        .scale(size_of(house))
                         .no_shadow()
                         .tag("house", house.id);
                 }
@@ -186,8 +242,7 @@ fn draw_houses(world: &World, d: &mut DrawList) {
 }
 
 fn draw_trees(world: &World, camera: &Camera3, d: &mut DrawList) {
-    let (sin, cos) = trig::sin_cos(ANGLE / 2.0);
-    let pixels = CANVAS.1 as f32 / 2.0 * cos / sin;
+    let pixels = pixels();
     // The clumps with their mesh, so that those of one are drawn at once.
     let mut clumps: Vec<(&str, Vec3, f32, f32, u32)> = Vec::new();
     for tree in &world.town.trees {
@@ -238,14 +293,45 @@ pub fn draw(world: &World, d: &mut DrawList) {
     draw_ground(world, d);
     draw_houses(world, d);
     draw_trees(world, &camera, d);
+    road_view::draw_hand(world, &world.build, &world.tuning, d);
     d.end_scene();
-    BAR.draw(
-        &[
-            Hint::key("arrows", "move"),
-            Hint::key("{turn_left} {turn_right}", "turn"),
-            Hint::key("wheel", "or"),
-            Hint::key("{zoom_in} {zoom_out}", "zoom"),
-        ],
-        d,
-    );
+    road_view::draw_outline(world, &camera, d);
+    menu::draw(&world.build, &world.tuning, d);
+    draw_word(world, &camera, d);
+    BAR.draw(&menu::hints(world), d);
+}
+
+/// By the end of the road that is drawn: why it cannot be laid, or what it costs.
+fn draw_word(world: &World, camera: &Camera3, d: &mut DrawList) {
+    let (build, town) = (&world.build, &world.town);
+    let houses = |count: usize| match count {
+        1 => "A house will go".to_string(),
+        _ => format!("{count} houses will go"),
+    };
+    // Under the place, and under the quill, which a snap leaves behind.
+    let by = |place: Vec2| {
+        let on = |place: Vec2| camera.project(place.at_height(0.0), CANVAS);
+        let quill = build.hover.and_then(on).map_or(0.0, |at| at.y);
+        on(place).map(|at| vec2(at.x, at.y.max(quill) + 26.0))
+    };
+    if let Some(plan) = build.plan(town, &world.tuning) {
+        let Some(at) = by(plan.to) else { return };
+        let gone = town.in_the_way(&plan).count();
+        // A road just begun is short, and that is no fault yet.
+        let begun = plan.from.distance(plan.to) < plan.width / 2.0 + 60.0;
+        match plan.refusal {
+            Some(why) if !begun || build.refused.is_some() => menu::slip(at, why.words(), KEYS, d),
+            None if gone > 0 => menu::slip(at, &houses(gone), KEYS, d),
+            _ => {}
+        }
+    } else if let Some((why, _)) = build.refused {
+        menu::slip(vec2(CANVAS.0 as f32 / 2.0, 282.0), why.words(), KEYS, d);
+    } else if let (Some(id), Some(at)) = (build.doomed(town), build.hover) {
+        let gone = town.left_by(id).len();
+        if gone > 0
+            && let Some(at) = by(at)
+        {
+            menu::slip(at, &houses(gone), KEYS, d);
+        }
+    }
 }

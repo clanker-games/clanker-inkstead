@@ -5,6 +5,21 @@ wheel_step = 0.05      # of that way one notch of the wheel goes
 near = 760.0           # units from the camera to what it looks at, at its nearest: over every roof
 far = 4200.0           # the same at its farthest
 near_tilt = 0.6        # radians the camera looks down by at its nearest
-far_tilt = 0.88        # the same at its farthest
+far_tilt = 1.02        # the same at its farthest
 whole_leaves = 0.42    # canvas pixels a unit past which a tree has whole lines
 shadow_steps = 1       # ramp steps a shadow darkens by
+house_every = 0.8      # seconds from one new house to the next, while there is a free plot
+
+# The roads: how wide each is, and the room left between two houses beside it. A width
+# is for the roads laid after it is changed.
+[path]
+width = 56.0
+gap = 70.0
+
+[lane]
+width = 104.0
+gap = 10.0
+
+[street]
+width = 172.0
+gap = 0.0

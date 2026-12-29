@@ -11,7 +11,10 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 - A hamlet on a manuscript page, to move, turn and zoom around.
+- Draw footpaths, lanes and high streets, and houses are built along them by themselves.
+- Remove a road, and the houses that stood on it go too.
 
 ## Interface
+- A build menu at the foot of the page, by mouse or the keys 1 to 4.
 
 ## Fixes

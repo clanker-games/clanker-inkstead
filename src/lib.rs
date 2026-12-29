@@ -1,24 +1,41 @@
-//! Inkstead: a medieval town drawn as a page of an illuminated manuscript. So far
-//! it is a hamlet to look round: the view moves, turns and zooms, and nothing can be
-//! built. What the game is to be is `docs/idea.md`.
+//! Inkstead: a medieval town drawn as a page of an illuminated manuscript. The player
+//! draws roads of three sizes and houses come by themselves beside them. What the
+//! game is to be is `docs/idea.md`.
 //!
-//! What stands is `town.rs`, plain data in the state, and how it is seen `view.rs`.
+//! What stands is `town.rs` and its roads `roads.rs`, plain data in the state; the
+//! player's hand is `build.rs`; and how it is all seen `view.rs`, `road_view.rs` and
+//! `menu.rs`, which change nothing.
 //! Its tuning is `tuning.toml`, its asset files are in `assets/`, and its tests in
 //! `tests/`. `cargo sim` runs it headless; `cargo play` opens its window.
 
+pub mod build;
+pub mod ground;
+pub mod menu;
+pub mod road_view;
+pub mod roads;
 pub mod town;
 pub mod view;
 
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use town::Town;
+use build::Build;
+use roads::{Refusal, RoadSize};
+use town::{Kind, Town};
 use view::View;
 
 pub const CANVAS: (u32, u32) = (640, 360);
 
 /// How far from the middle of the land the view can go, along x and along y.
-pub const LAND: f32 = 900.0;
+pub const LAND: f32 = 2200.0;
+
+/// A size of road. A width is for the roads laid after it is changed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RoadTuning {
+    pub width: f32,
+    pub gap: f32,
+}
 
 /// The numbers a person tunes while watching.
 ///
@@ -37,6 +54,10 @@ pub struct Tuning {
     pub far_tilt: f32,
     pub whole_leaves: f32,
     pub shadow_steps: i32,
+    pub house_every: f32,
+    pub path: RoadTuning,
+    pub lane: RoadTuning,
+    pub street: RoadTuning,
 }
 
 impl Default for Tuning {
@@ -50,10 +71,16 @@ impl Default for Tuning {
     }
 }
 
-/// A fact the game emits during a step. None yet.
+/// A fact the game emits during a step.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
-pub enum Event {}
+pub enum Event {
+    RoadLaid { size: RoadSize, pieces: usize },
+    RoadRefused { why: Refusal },
+    RoadTakenUp { id: u32 },
+    HouseBegun { id: u32, kind: Kind },
+    HouseGone { id: u32 },
+}
 
 /// The whole state of the game.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -62,6 +89,9 @@ pub struct World {
     pub tuning: Tuning,
     pub view: View,
     pub town: Town,
+    pub build: Build,
+    /// The last step's input, for what is pressed anew.
+    pub prev: Input,
 }
 
 const TURN_LEFT: Act = Act::of(World::ACTIONS, "turn_left");
@@ -75,9 +105,12 @@ impl Game for World {
 
     const CANVAS_SIZE: (u32, u32) = CANVAS;
     const FILL_WINDOW: bool = true;
+    /// The menu and the words are drawn at the window's size, as the scene is.
+    const WINDOW_DRAW_MAX: (u32, u32) = (1920, 1080);
     const GPU_SCENE: bool = true;
     /// The mouse wheel.
     const KEYS: bool = true;
+    const POINTER: bool = true;
     /// The owner, 2026-12-28: it is not for phones.
     const TOUCH: Touch = Touch::NoPhones;
 
@@ -87,6 +120,10 @@ impl Game for World {
         Action::new("turn_right", "Turn right").key(Bind::E).pad(Bind::PadRB),
         Action::new("zoom_in", "Zoom in").key(Bind::R).pad(Bind::PadRT),
         Action::new("zoom_out", "Zoom out").key(Bind::F).pad(Bind::PadLT),
+        Action::new("footpath", "Footpath").key(Bind::Digit1),
+        Action::new("lane", "Lane").key(Bind::Digit2),
+        Action::new("high_street", "High street").key(Bind::Digit3),
+        Action::new("remove", "Remove a road").key(Bind::Digit4),
     ];
 
     /// Every file in `assets/`, by its path from that folder, embedded with
@@ -128,7 +165,7 @@ impl Game for World {
 
     fn new(seed: u64, tuning: Tuning) -> Self {
         let mut rng = Rng::new(seed);
-        let town = Town::hamlet(&mut rng);
+        let town = Town::hamlet(&mut rng, &tuning);
         World {
             rng,
             tuning,
@@ -138,11 +175,20 @@ impl Game for World {
                 zoom: 0.55,
             },
             town,
+            build: Build::default(),
+            prev: Input::NONE,
         }
     }
 
-    fn step(&mut self, input: &Input, _events: &mut Vec<Event>) {
+    fn step(&mut self, input: &Input, events: &mut Vec<Event>) {
         let tuning = &self.tuning;
+        // The pointer is on the frame the player saw, drawn before the view moves.
+        let hover = input.pointer.and_then(|pixel| self.view.ground_at(tuning, pixel));
+        let on = (&mut self.town, tuning);
+        self.build.step(input, &self.prev, hover, on, events);
+        self.town.step(tuning, &mut self.rng, events);
+        self.prev = *input;
+
         let held = |more: Act, less: Act| f32::from(input.held(more)) - f32::from(input.held(less));
         // A notch up is -1, and nearer.
         let zoom = held(ZOOM_OUT, ZOOM_IN) * tuning.zoom_speed * DT
@@ -164,11 +210,20 @@ impl Game for World {
         view::draw(self, d);
     }
 
-    fn set_tuning(&mut self, tuning: Tuning) {
-        self.tuning = tuning;
+    fn draw_cursor(&self, _seat: u32, pointer: Option<(i32, i32)>, d: &mut DrawList) {
+        if let Some((x, y)) = pointer {
+            menu::cursor(vec2(x as f32 + 0.5, y as f32 + 0.5), d);
+        }
     }
 
-    /// The view is over the land and between its ends, and can be looked by.
+    fn set_tuning(&mut self, tuning: Tuning) {
+        self.tuning = tuning;
+        // Another gap may leave room for a house.
+        self.town.full = false;
+    }
+
+    /// The view is over the land and between its ends, and can be looked by, and what
+    /// stands is whole.
     fn check_invariants(&self) -> Result<(), String> {
         let View { at, around, zoom } = &self.view;
         if at.x.abs() > LAND || at.y.abs() > LAND {
@@ -177,6 +232,7 @@ impl Game for World {
         if !(0.0..=1.0).contains(zoom) || !(0.0..=1.0).contains(around) {
             return Err(format!("the view is at {zoom} of its zoom and {around} round"));
         }
+        self.town.check()?;
         self.view
             .camera(&self.tuning)
             .check()
