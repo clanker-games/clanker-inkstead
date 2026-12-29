@@ -201,3 +201,45 @@ fn a_refusal_is_told_and_then_gone() {
     assert!(events.contains(&Event::RoadRefused { why: Refusal::OffTheGreen }));
     assert!(slips(&world) > 0);
 }
+
+fn on_curve() -> String {
+    let middle = menu::curve_card().center();
+    format!("{},{}", middle.x as i32, middle.y as i32)
+}
+
+/// The ends as a straight road is drawn, and then the mouse bends it and a click lays it.
+#[test]
+fn a_curved_road_is_drawn_then_bent_then_laid() {
+    let (from, to, aside) = (at(-300.0, 260.0), at(-300.0, -600.0), at(-150.0, -600.0));
+    let begun = format!("lane wait mouse_left@{}:2 wait:2", on_curve());
+    let drag = format!("mouse_left@{from}:3 mouse_left@320,100:3 mouse_left@{to}:3 wait@{to}:3");
+    let clicks = format!("mouse_left@{from}:2 wait@{to}:3 mouse_left@{to}:2 wait@{to}:3");
+    for (ends, goes_on) in [(&drag, false), (&clicks, true)] {
+        // Set, and nothing laid yet.
+        let (world, events) = play(&format!("{begun} {ends} wait@{aside}:3"));
+        assert!(world.build.curved && laid(&events).is_empty(), "{events:?}");
+        let plan = world.build.plan(&world.town, &world.tuning).expect("it is bent");
+        assert!(!plan.curve.is_straight());
+        assert_eq!(plan.refusal, None);
+
+        let script = format!("{begun} {ends} wait@{aside}:3 mouse_left@{aside}:2 wait@{aside}:3");
+        let (world, events) = play(&script);
+        assert_eq!(laid(&events), [RoadSize::Lane], "{events:?}");
+        let roads = &world.town.roads;
+        assert!(roads.iter().any(|road| !road.curve().is_straight()), "{roads:?}");
+        // By clicks, the next one begins there.
+        assert_eq!(world.build.draft.is_some(), goes_on);
+
+        // The right button gives it up, and the tool is still taken.
+        let (world, events) = play(&format!("{begun} {ends} mouse_right@{aside}:2 wait:2"));
+        assert!(laid_none(&events) && world.build.draft.is_none());
+        assert_eq!(world.build.tool, Some(Tool::Road(RoadSize::Lane)));
+        // So does going back to straight roads.
+        let (world, events) = play(&format!("{begun} {ends} curved:2 wait:2"));
+        assert!(laid_none(&events) && world.build.draft.is_none() && !world.build.curved);
+    }
+}
+
+fn laid_none(events: &[Event]) -> bool {
+    laid(events).is_empty()
+}

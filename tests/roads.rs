@@ -3,7 +3,9 @@
 
 use engine::prelude::*;
 use inkstead::ground::{apart, crossing, from_middle};
-use inkstead::roads::{LEAST, Plan, ROOM, Refusal, Road, RoadSize, lay, plan, snap, take_up};
+use inkstead::roads::{
+    LEAST, Plan, ROOM, Refusal, Road, RoadSize, bent, lay, plan, plan_along, snap, take_up,
+};
 use inkstead::town::{GROWING, HOUSE_REACH, Town};
 use inkstead::{Event, Tuning};
 
@@ -47,7 +49,7 @@ fn two_pieces_of_one_straight_road_do_not_cross() {
 fn a_road_that_ends_by_another_ends_on_it() {
     let (mut roads, mut ids) = road(vec2(-500.0, 0.0), vec2(500.0, 0.0));
     let side = lane(&roads, vec2(40.0, 70.0), vec2(0.0, 500.0));
-    assert_eq!((side.from, side.refusal), (vec2(40.0, 0.0), None));
+    assert_eq!((side.curve.from, side.refusal), (vec2(40.0, 0.0), None));
     assert_eq!(lay(&mut roads, &mut ids, &side).len(), 1);
     assert_eq!(roads.len(), 3);
 
@@ -62,7 +64,7 @@ fn a_road_that_ends_by_another_ends_on_it() {
 fn a_road_goes_on_from_an_end_with_no_cut() {
     let (mut roads, mut ids) = road(vec2(-500.0, 0.0), vec2(0.0, 0.0));
     let on = lane(&roads, vec2(10.0, 10.0), vec2(400.0, 200.0));
-    assert_eq!((on.from, on.refusal, on.cuts.len()), (vec2(0.0, 0.0), None, 0));
+    assert_eq!((on.curve.from, on.refusal, on.cuts.len()), (vec2(0.0, 0.0), None, 0));
     lay(&mut roads, &mut ids, &on);
     assert_eq!(roads.len(), 2);
 }
@@ -90,25 +92,26 @@ fn a_road_that_cannot_be_laid_says_why() {
 
 /// Every pair of roads meets at an end of both or is well apart, no house is on a road
 /// or in another house, and each has a road before its door.
-fn check(town: &Town, why: &str) {
+pub fn check(town: &Town, why: &str) {
     town.check().unwrap_or_else(|error| panic!("{why}: {error}"));
     for (k, a) in town.roads.iter().enumerate() {
         for b in &town.roads[k + 1..] {
             assert_ne!(a.id, b.id, "{why}");
             let meet = [a.from, a.to].iter().any(|&end| end == b.from || end == b.to);
-            let far = apart(a.from, a.to, b.from, b.to);
+            let far = a.line().apart(&b.line());
             // Two that part from a third a little way from each other can be nearer than
             // two that have nothing to do with one another, which `plan` keeps apart: as
             // near as the least piece, seen at the sharpest corner.
             assert!(meet || far > LEAST * 0.49, "{why}: {far} between {a:?} and {b:?}");
         }
-        assert!(a.length() >= LEAST - 1.0, "{why}: {a:?}");
+        assert!(a.line().length() >= LEAST - 1.0, "{why}: {a:?}");
     }
     for (k, house) in town.houses.iter().enumerate() {
         let slab = house.slab();
+        // Its steps are not the same ones once a bend is cut, which turns its end a little.
         for road in &town.roads {
-            let ground = road.footing(&town.roads);
-            assert!(!slab.grown(-8.0).overlaps(&ground), "{why}: {house:?} is on {road:?}");
+            let on = road.footing(&town.roads, 0.0).iter().any(|ground| slab.grown(-12.0).overlaps(ground));
+            assert!(!on, "{why}: {house:?} is on {road:?}");
         }
         for other in &town.houses[k + 1..] {
             let far = slab.grown(-12.0).overlaps(&other.slab().grown(-12.0));
@@ -119,14 +122,31 @@ fn check(town: &Town, why: &str) {
     }
 }
 
+/// The first seeds of the many it was tried with, on every thread there is.
 #[test]
 fn a_town_drawn_at_random_stays_a_town() {
+    const SEEDS: u64 = 12;
+    const THREADS: u64 = 6;
+    let of = |thread: u64| (1..=SEEDS).filter(move |seed| seed % THREADS == thread);
+    let made: Vec<(u32, u32, usize)> = std::thread::scope(|scope| {
+        let begun: Vec<_> = (0..THREADS).map(|k| scope.spawn(move || random_towns(of(k)))).collect();
+        begun.into_iter().map(|one| one.join().expect("it stays a town")).collect()
+    });
+    let laid: u32 = made.iter().map(|one| one.0).sum();
+    let bowed: u32 = made.iter().map(|one| one.1).sum();
+    let most = made.iter().map(|one| one.2).max().unwrap_or(0);
+    assert!(laid > 150 && bowed > 50, "only {laid} roads were laid, {bowed} of them bent");
+    assert!(most > 50, "the largest town has {most} houses");
+}
+
+/// How many roads were laid, how many of them bent, and the most houses in one town.
+fn random_towns(seeds: impl Iterator<Item = u64>) -> (u32, u32, usize) {
     let tuning = Tuning {
         house_every: 0.0,
         ..Tuning::default()
     };
-    let (mut laid, mut most) = (0, 0);
-    for seed in 1..=12 {
+    let (mut laid, mut bowed, mut most) = (0, 0, 0);
+    for seed in seeds {
         let mut rng = Rng::new(seed);
         let mut town = Town::hamlet(&mut rng, &tuning);
         let mut events: Vec<Event> = Vec::new();
@@ -154,8 +174,16 @@ fn a_town_drawn_at_random_stays_a_town() {
                 let id = town.roads[rng.index(town.roads.len())].id;
                 town.take_up(id, &mut events);
             } else {
-                let plan = plan(&town.roads, size, tuning.road(size).width, from, to);
+                let width = tuning.road(size).width;
+                let mut plan = plan(&town.roads, size, width, from, to);
+                if turn % 3 != 0 && plan.curve.from != plan.curve.to {
+                    let long = plan.curve.from.distance(plan.curve.to);
+                    let pull = vec2(rng.range_f32(-0.6, 0.6), rng.range_f32(-0.6, 0.6)) * long;
+                    let curve = bent(&town.roads, plan.curve.from, plan.curve.to, pull);
+                    plan = plan_along(&town.roads, size, width, curve);
+                }
                 if plan.refusal.is_none() {
+                    bowed += u32::from(!plan.curve.is_straight());
                     let gone = town.in_the_way(&plan).count();
                     let before = town.houses.len();
                     town.lay(&plan, &mut events);
@@ -172,8 +200,7 @@ fn a_town_drawn_at_random_stays_a_town() {
         }
         most = most.max(town.houses.len());
     }
-    assert!(laid > 150, "only {laid} roads were laid");
-    assert!(most > 50, "the largest town has {most} houses");
+    (laid, bowed, most)
 }
 
 #[test]
@@ -277,9 +304,9 @@ fn roads_go_where_a_player_would_have_them() {
     for short in [115.0, 130.0, 150.0] {
         let (mut roads, mut ids) = road(vec2(0.0, -500.0), vec2(0.0, 500.0));
         let near = lane(&roads, vec2(-700.0, 0.0), vec2(-short, 0.0));
-        assert_eq!((near.to, near.refusal), (vec2(-short, 0.0), None));
+        assert_eq!((near.curve.to, near.refusal), (vec2(-short, 0.0), None));
         lay(&mut roads, &mut ids, &near);
-        assert_eq!(lane(&roads, near.to, vec2(0.0, 0.0)).refusal, None, "{short}");
+        assert_eq!(lane(&roads, near.curve.to, vec2(0.0, 0.0)).refusal, None, "{short}");
     }
 }
 
@@ -295,7 +322,7 @@ fn a_house_at_the_end_of_a_road_goes() {
     let from = to + house.front() * -600.0;
     let street = plan(&town.roads, RoadSize::Street, tuning.street.width, from, to);
     assert_eq!(street.refusal, None, "{foot} {out:?}");
-    assert!(!street.slab().overlaps(&house.slab()));
+    assert!(!street.curve.line().slabs(street.width, [0.0; 2])[0].overlaps(&house.slab()));
     assert!(town.in_the_way(&street).any(|other| other.id == house.id));
     town.lay(&street, &mut Vec::new());
     check(&town, "a street behind a house");

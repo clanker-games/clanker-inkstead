@@ -8,7 +8,7 @@ use std::f32::consts::{PI, TAU};
 
 use engine::prelude::*;
 
-use crate::ground::nearest;
+use crate::curve::Line;
 use crate::roads::RoadSize;
 use crate::town::{GROWING, House, Kind, Tree};
 use crate::{CANVAS, Tuning, World, menu, road_view};
@@ -183,12 +183,12 @@ fn draw_ground(world: &World, d: &mut DrawList) {
         .no_shadow()
         .tag("green", 0);
     road_view::draw(&world.town, world.view.unit(&world.tuning), d);
+    let roads: Vec<(Line, f32)> =
+        (world.town.roads.iter()).map(|road| (road.line(), road.width / 2.0)).collect();
     for tree in &world.town.trees {
         let at = tree.at - vec2(70.0, 0.0);
         // No tuft grows on a road.
-        let clear = world.town.roads.iter().all(|road| {
-            nearest(road.from, road.to, at).distance(at) > road.width / 2.0 + 125.0
-        });
+        let clear = roads.iter().all(|(line, half)| line.off(at) > half + 125.0);
         if clear {
             d.solid("grass", at.at_height(0.0)).no_shadow().tag("grass", tree.id);
         }
@@ -270,15 +270,6 @@ fn draw_trees(world: &World, camera: &Camera3, d: &mut DrawList) {
     }
 }
 
-/// The line along the foot of the page.
-const BAR: HintBar = HintBar {
-    band_color: PAGE,
-    key_color: KEYS,
-    text_color: WORDS,
-    actions: World::ACTIONS,
-    ..HintBar::new(Rect::new(0.0, 348.0, 640.0, 12.0))
-};
-
 pub fn draw(world: &World, d: &mut DrawList) {
     let camera = world.view.camera(&world.tuning);
     let far = world.view.distance(&world.tuning);
@@ -298,7 +289,7 @@ pub fn draw(world: &World, d: &mut DrawList) {
     road_view::draw_outline(world, &camera, d);
     menu::draw(&world.build, &world.tuning, d);
     draw_word(world, &camera, d);
-    BAR.draw(&menu::hints(world), d);
+    menu::draw_hints(world, d);
 }
 
 /// By the end of the road that is drawn: why it cannot be laid, or what it costs.
@@ -315,10 +306,10 @@ fn draw_word(world: &World, camera: &Camera3, d: &mut DrawList) {
         on(place).map(|at| vec2(at.x, at.y.max(quill) + 26.0))
     };
     if let Some(plan) = build.plan(town, &world.tuning) {
-        let Some(at) = by(plan.to) else { return };
+        let Some(at) = by(plan.curve.to) else { return };
         let gone = town.in_the_way(&plan).count();
         // A road just begun is short, and that is no fault yet.
-        let begun = plan.from.distance(plan.to) < plan.width / 2.0 + 60.0;
+        let begun = plan.curve.from.distance(plan.curve.to) < plan.width / 2.0 + 60.0;
         match plan.refusal {
             Some(why) if !begun || build.refused.is_some() => menu::slip(at, why.words(), KEYS, d),
             None if gone > 0 => menu::slip(at, &houses(gone), KEYS, d),

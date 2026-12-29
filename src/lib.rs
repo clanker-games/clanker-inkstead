@@ -9,6 +9,7 @@
 //! `tests/`. `cargo sim` runs it headless; `cargo play` opens its window.
 
 pub mod build;
+pub mod curve;
 pub mod ground;
 pub mod menu;
 pub mod road_view;
@@ -124,6 +125,7 @@ impl Game for World {
         Action::new("lane", "Lane").key(Bind::Digit2),
         Action::new("high_street", "High street").key(Bind::Digit3),
         Action::new("remove", "Remove a road").key(Bind::Digit4),
+        Action::new("curved", "Curved roads").key(Bind::C),
     ];
 
     /// Every file in `assets/`, by its path from that folder, embedded with

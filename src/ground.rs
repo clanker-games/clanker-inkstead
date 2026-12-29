@@ -51,6 +51,11 @@ impl Slab {
             && to.dot(self.along.perpendicular()).abs() <= self.half.y
     }
 
+    /// Whether the two can share any ground, by how far off each other they are.
+    pub fn near(&self, other: &Slab) -> bool {
+        self.at.distance(other.at) < self.half.length() + other.half.length()
+    }
+
     /// Whether the two share any ground. Two that only touch do not.
     pub fn overlaps(&self, other: &Slab) -> bool {
         let to = other.at - self.at;

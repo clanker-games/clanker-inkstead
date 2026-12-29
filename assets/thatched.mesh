@@ -205,75 +205,75 @@ corner fr 63.4 7.9 276.1
 corner fs 126.9 7.9 279.6
 triangle a none_a none_b I
 ink none
-ink a b i 1.2 fine
+ink a b w 1.2 fine
 ink c d j 1.4 fine
 ink e f j 1.4 fine
 ink g h k 1.6 fine
-ink i j i 1.2 fine
+ink i j w 1.2 fine
 ink k l j 1.4 fine
 ink m n j 1.4 fine
 ink o p k 1.6 fine
-ink q r i 1.2 fine
+ink q r w 1.2 fine
 ink s t j 1.4 fine
 ink u v j 1.4 fine
 ink w x k 1.6 fine
-ink y z i 1.2 fine
+ink y z w 1.2 fine
 ink ba bb j 1.4 fine
 ink bc bd j 1.4 fine
 ink be bf k 1.6 fine
-ink bg bh i 1.2 fine
+ink bg bh w 1.2 fine
 ink bi bj j 1.4 fine
 ink bk bl j 1.4 fine
 ink bm bn k 1.6 fine
-ink bo bp i 1.2 fine
+ink bo bp w 1.2 fine
 ink bq br j 1.4 fine
 ink bs bt j 1.4 fine
 ink bu bv k 1.6 fine
-ink bw bx i 1.2 fine
+ink bw bx w 1.2 fine
 ink by bz j 1.4 fine
 ink ca cb j 1.4 fine
 ink cc cd k 1.6 fine
-ink ce cf i 1.2 fine
+ink ce cf w 1.2 fine
 ink cg ch j 1.4 fine
 ink ci cj j 1.4 fine
 ink ck cl k 1.6 fine
-ink cm cn i 1.2 fine
+ink cm cn w 1.2 fine
 ink co cp j 1.4 fine
 ink cq cr j 1.4 fine
 ink cs ct k 1.6 fine
-ink cu cv i 1.2 fine
+ink cu cv w 1.2 fine
 ink cw cx j 1.4 fine
 ink cy cz j 1.4 fine
 ink da db k 1.6 fine
-ink dc dd i 1.2 fine
+ink dc dd w 1.2 fine
 ink de df j 1.4 fine
 ink dg dh j 1.4 fine
 ink di dj k 1.6 fine
-ink dk dl i 1.2 fine
+ink dk dl w 1.2 fine
 ink dm dn j 1.4 fine
 ink do dp j 1.4 fine
 ink dq dr k 1.6 fine
-ink ds dt i 1.2 fine
+ink ds dt w 1.2 fine
 ink du dv j 1.4 fine
 ink dw dx j 1.4 fine
 ink dy dz k 1.6 fine
-ink ea eb i 1.2 fine
+ink ea eb w 1.2 fine
 ink ec ed j 1.4 fine
 ink ee ef j 1.4 fine
 ink eg eh k 1.6 fine
-ink ei ej i 1.2 fine
+ink ei ej w 1.2 fine
 ink ek el j 1.4 fine
 ink em en j 1.4 fine
 ink eo ep k 1.6 fine
-ink eq er i 1.2 fine
+ink eq er w 1.2 fine
 ink es et j 1.4 fine
 ink eu ev j 1.4 fine
 ink ew ex k 1.6 fine
-ink ey ez i 1.2 fine
+ink ey ez w 1.2 fine
 ink fa fb j 1.4 fine
 ink fc fd j 1.4 fine
 ink fe ff k 1.6 fine
-ink fg fh i 1.2 fine
+ink fg fh w 1.2 fine
 ink fi fj j 1.4 fine
 ink fk fl j 1.4 fine
 ink fm fn k 1.6 fine
@@ -1400,10 +1400,10 @@ triangle dm dq ds h nudge 0 -12
 triangle dm ds do h nudge 0 -12
 triangle do ds dt u
 triangle do dt dp u
-triangle dq dr dt i
-triangle dq dt ds i
-triangle da dd dh i
-triangle da dh df i
+triangle dq dr dt j nudge 0 -14
+triangle dq dt ds j nudge 0 -14
+triangle da dd dh j nudge 0 -14
+triangle da dh df j nudge 0 -14
 triangle du dv dn h
 triangle du dn dr h
 triangle du dv dw h nudge 0 -12
@@ -1428,10 +1428,10 @@ triangle ea ec ed h nudge 0 -12
 triangle ea ed eb h nudge 0 -12
 triangle eb ed dh u
 triangle eb dh dg u
-triangle du dr dt i
-triangle du dt dx i
-triangle ec dd dh i
-triangle ec dh ed i
+triangle du dr dt j nudge 0 -14
+triangle du dt dx j nudge 0 -14
+triangle ec dd dh j nudge 0 -14
+triangle ec dh ed j nudge 0 -14
 ink edges I 2
 ink g h M 0.9 fine
 ink i j M 0.9 fine

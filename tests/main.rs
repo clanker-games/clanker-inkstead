@@ -3,6 +3,7 @@
 //! the threads, where a program a file would run one after another.
 
 mod build;
+mod curves;
 mod dependencies;
 mod roads;
 mod world;

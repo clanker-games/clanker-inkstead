@@ -5,8 +5,9 @@
 use engine::prelude::*;
 
 use crate::build::Build;
-use crate::ground::{Slab, nearest};
-use crate::roads::{Road, RoadSize, runs};
+use crate::curve::Line;
+use crate::ground::Slab;
+use crate::roads::{RoadSize, Way, ways};
 use crate::town::{House, Town};
 use crate::view::{KEYS, casing, chance, either, fill};
 use crate::{CANVAS, Tuning, World};
@@ -56,22 +57,31 @@ const fn look(size: RoadSize) -> Look {
     }
 }
 
-/// The places a road goes through: straight from end to end but for a hand's stray.
-fn line(road: &Road) -> Vec<Vec2> {
-    let (way, long) = ((road.to - road.from).normalized(), road.length());
-    let count = (long / STRETCH).round().max(1.0) as u32;
-    (0..=count)
-        .map(|k| {
-            if k == 0 {
-                road.from
-            } else if k == count {
-                road.to
-            } else {
-                let stray = either(road.id, 40 + k) * STRAY;
-                road.from + way * (long * k as f32 / count as f32) + way.perpendicular() * stray
-            }
-        })
-        .collect()
+/// The places a road is drawn through: along its line, but for a hand's stray, which
+/// goes by how far along they are, so that it is the same wherever the road is cut.
+fn hand_drawn(road: &Way) -> Vec<Vec2> {
+    let long = road.line.length();
+    let knots = (long / STRETCH).round().max(1.0);
+    let knot = |k: f32| {
+        if k <= 0.0 || k >= knots { 0.0 } else { either(road.id, 40 + k as u32) * STRAY }
+    };
+    let stray = |far: f32| {
+        let place = far / long * knots;
+        let (low, part) = (place.floor(), place - place.floor());
+        knot(low) * (1.0 - part) + knot(low + 1.0) * part
+    };
+    let mut points = vec![road.line.from()];
+    let mut before = 0.0;
+    for (a, b) in road.line.steps() {
+        let (step, aside) = (a.distance(b), (b - a).normalized().perpendicular());
+        let parts = (step / STRETCH).round().max(1.0) as u32;
+        for k in 1..=parts {
+            let far = step * k as f32 / parts as f32;
+            points.push(a + (b - a) * (k as f32 / parts as f32) + aside * stray(before + far));
+        }
+        before += step;
+    }
+    points
 }
 
 /// One strip along `points`, its top at `top`.
@@ -99,10 +109,10 @@ pub fn draw(town: &Town, ink_unit: f32, d: &mut DrawList) {
     let ink = INK.max(INK_PIXELS * ink_unit);
     // Whole, and not in the pieces others cut them to, so that a road stays as it is
     // drawn when another meets it.
-    let whole = runs(&town.roads);
-    let lines: Vec<(&Road, Vec<Vec2>)> = whole.iter().map(|road| (road, line(road))).collect();
-    let ends = |name: &'static str, road: &Road, wide: f32, top: f32, d: &mut DrawList| {
-        for end in [road.from, road.to] {
+    let whole = ways(&town.roads);
+    let lines: Vec<(&Way, Vec<Vec2>)> = whole.iter().map(|road| (road, hand_drawn(road))).collect();
+    let ends = |name: &'static str, road: &Way, wide: f32, top: f32, d: &mut DrawList| {
+        for end in [road.line.from(), road.line.to()] {
             d.solid(name, end.at_height(top))
                 .scale(wide / 200.0)
                 .no_shadow()
@@ -126,17 +136,16 @@ pub fn draw(town: &Town, ink_unit: f32, d: &mut DrawList) {
     }
     for size in RoadSize::ALL {
         let look = look(size);
-        for (road, _) in lines.iter().filter(|(road, _)| road.size == size) {
-            let (way, long) = ((road.to - road.from).normalized(), road.length());
+        for road in whole.iter().filter(|road| road.size == size) {
+            let long = road.line.length();
             let count = (long / look.marks_every) as u32;
             for k in 0..count {
-                let at = road.from + way * (long * (k as f32 + 0.5) / count as f32);
+                let (at, way) = road.line.at(long * (k as f32 + 0.5) / count as f32);
                 // None where another road goes over it, which a smaller one does not.
                 let crossed = whole.iter().any(|other| {
-                    let far = at.distance(nearest(other.from, other.to, at));
                     other.id != road.id
                         && other.size as u8 >= road.size as u8
-                        && far < other.width / 2.0 + look.marks_every * 0.6
+                        && other.line.off(at) < other.width / 2.0 + look.marks_every * 0.6
                 });
                 if crossed {
                     continue;
@@ -157,13 +166,16 @@ pub fn draw(town: &Town, ink_unit: f32, d: &mut DrawList) {
     }
 }
 
-/// A sheet of colored glass over some ground.
-fn mark(slab: &Slab, color: Color, cover: f32, kind: &'static str, id: u32, d: &mut DrawList) {
-    let size = (slab.half * 2.0).at_height(1.0);
-    d.block(slab.at.at_height(GHOST_AT), size, color)
-        .turn(slab.along.angle())
-        .glass(cover)
-        .tag(kind, id);
+/// Sheets of colored glass along a road's line.
+fn mark(line: &Line, width: f32, color: Color, cover: f32, d: &mut DrawList) {
+    // Side by side, and not over one another at a bend, where the glass would be twice
+    // as dark.
+    for slab in line.slabs(width, [0.0; 2]) {
+        d.block(slab.at.at_height(GHOST_AT), (slab.half * 2.0).at_height(1.0), color)
+            .turn(slab.along.angle())
+            .glass(cover)
+            .tag("ghost", 0);
+    }
 }
 
 /// Red glass round a house that would go.
@@ -181,36 +193,36 @@ pub fn draw_outline(world: &World, camera: &Camera3, d: &mut DrawList) {
     let (build, town) = (&world.build, &world.town);
     if let Some(plan) = build.plan(town, &world.tuning) {
         let color = if plan.refusal.is_some() { KEYS } else { SOUND_ROAD };
-        if plan.from != plan.to {
-            outline(&around(&plan.slab(), plan.open), color, camera, d);
+        if plan.curve.from != plan.curve.to {
+            outline(&around(&plan.curve.line(), plan.width, plan.open), color, camera, d);
         }
     } else if let Some((at, width)) = build.start(town, &world.tuning) {
-        let dot = Slab::between(at, at + vec2(0.01, 0.0), width);
-        outline(&around(&dot, [true, true]), SOUND_ROAD, camera, d);
+        let dot = Line(vec![at, at + vec2(0.01, 0.0)]);
+        outline(&around(&dot, width, [true, true]), SOUND_ROAD, camera, d);
     }
     if let Some(road) = build.doomed(town).and_then(|id| town.roads.iter().find(|road| road.id == id)) {
-        let open = [road.from, road.to]
-            .map(|end| !town.roads.iter().any(|other| other.id != road.id && other.ends_at(end)));
-        outline(&around(&road.slab(), open), KEYS, camera, d);
+        outline(&around(&road.line(), road.width, road.open(&town.roads)), KEYS, camera, d);
     }
 }
 
 /// The points round a strip of road, whose open ends are round.
-fn around(slab: &Slab, open: [bool; 2]) -> Vec<Vec2> {
-    let (along, aside) = (slab.along * slab.half.x, slab.along.perpendicular() * slab.half.y);
+fn around(line: &Line, width: f32, open: [bool; 2]) -> Vec<Vec2> {
+    let (long, half) = (line.length(), width / 2.0);
+    // By steps, for a part of it can be behind the camera.
+    let count = (long / 40.0).ceil().max(1.0) as u32;
     let mut points = Vec::new();
     for (side, open) in [(1.0, open[1]), (-1.0, open[0])] {
-        let end = slab.at + along * side;
-        // Along one side to the end, by steps, for a part of it can be behind the camera.
-        let steps = (slab.half.x * 2.0 / 40.0).ceil().max(1.0) as u32;
-        for k in 0..steps {
-            let back = 2.0 * (1.0 - k as f32 / steps as f32);
-            points.push(end - aside * side - along * (side * back));
+        for k in 0..=count {
+            let far = long * k as f32 / count as f32;
+            let (at, way) = line.at(if side > 0.0 { far } else { long - far });
+            points.push(at - way.perpendicular() * (half * side));
         }
-        for k in 0..=12 {
-            let (sin, cos) = trig::sin_cos(std::f32::consts::PI * (k as f32 / 12.0));
-            let out = if open { slab.along * (slab.half.y * sin * side) } else { Vec2::ZERO };
-            points.push(end - aside * (side * cos) + out);
+        if open {
+            let (at, way) = line.at(if side > 0.0 { long } else { 0.0 });
+            for k in 1..12 {
+                let (sin, cos) = trig::sin_cos(std::f32::consts::PI * (k as f32 / 12.0));
+                points.push(at + way * (half * sin * side) - way.perpendicular() * (half * cos * side));
+            }
         }
     }
     points
@@ -243,22 +255,22 @@ pub fn draw_hand(world: &World, build: &Build, tuning: &Tuning, d: &mut DrawList
     };
     if let Some(plan) = build.plan(town, tuning) {
         let color = if plan.refusal.is_some() { KEYS } else { SOUND_ROAD };
-        if plan.from != plan.to {
-            mark(&plan.slab(), color, 0.5, "ghost", 0, d);
+        if plan.curve.from != plan.curve.to {
+            mark(&plan.curve.line(), plan.width, color, 0.5, d);
         }
         if plan.refusal.is_none() {
             for house in town.in_the_way(&plan) {
                 doom(house, d);
             }
         }
-        dot(plan.from, plan.width * 0.4, d);
-        dot(plan.to, plan.width * 0.4, d);
+        dot(plan.curve.from, plan.width * 0.4, d);
+        dot(plan.curve.to, plan.width * 0.4, d);
     }
     if let Some((at, width)) = build.start(town, tuning) {
         dot(at, width, d);
     }
     if let Some(road) = build.doomed(town).and_then(|id| town.roads.iter().find(|road| road.id == id)) {
-        mark(&road.slab(), KEYS, 0.55, "ghost", 0, d);
+        mark(&road.line(), road.width, KEYS, 0.55, d);
         for house in town.left_by(road.id) {
             doom(house, d);
         }

@@ -9,8 +9,9 @@ use std::f32::consts::{PI, TAU};
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::curve::Line;
 use crate::ground::{Slab, from_middle};
-use crate::roads::{self, LEAST, Plan, ROAD_REACH, Road, RoadSize};
+use crate::roads::{self, LEAST, Plan, ROAD_REACH, Road, RoadSize, Way};
 use crate::{Event, RoadTuning, Tuning};
 
 /// How far from the middle of the green a corner of a house can be, and a tree.
@@ -22,6 +23,8 @@ const PLOT: Vec2 = vec2(129.0, 121.0);
 const VERGE: f32 = 10.0;
 /// How much nearer two houses' eaves can be than they are: a street's are crowded.
 const CROWDED: f32 = 8.0;
+/// How much farther than in a straight row a door can be from a road that bends.
+const BACK: f32 = 24.0;
 /// How far apart the places along a road are that are tried for a house.
 const TRY: f32 = 12.0;
 
@@ -97,8 +100,25 @@ impl House {
 
     /// Whether its door is by `road`.
     fn fronts(&self, road: &Road) -> bool {
+        self.by(&road.line(), road.width)
+    }
+
+    fn by(&self, line: &Line, width: f32) -> bool {
         let door = self.at + self.front() * (self.slab().half.y + VERGE + 20.0);
-        road.slab().grown(24.0).holds(door)
+        // The slabs of a bend leave slits between them on its outside, and the distance
+        // alone does not go square past the ends.
+        line.off(door) < width / 2.0 + 24.0
+            || line.slabs(width + 48.0, [24.0; 2]).iter().any(|slab| slab.holds(door))
+    }
+
+    /// Whether it is of the row on a side of a road, -1 or 1.
+    fn in_row(&self, road: &Way, side: f32) -> bool {
+        let (on, along) = road.line.nearest(self.at);
+        let way = road.line.at(along).1;
+        let out = (self.at - on).normalized();
+        way.perpendicular().dot(out) * side > 0.0
+            && out.dot(self.front()) < -0.97
+            && self.by(&road.line, road.width)
     }
 }
 
@@ -132,6 +152,40 @@ pub struct Plot {
     pub at: Vec2,
     pub to_road: Vec2,
     pub size: RoadSize,
+}
+
+impl Plot {
+    fn slab(&self) -> Slab {
+        Slab {
+            at: self.at,
+            along: self.to_road.perpendicular(),
+            half: PLOT,
+        }
+    }
+}
+
+/// The plot on a side of a road whose middle is `place` along it. Its front is along
+/// the road from one of its corners to the other, and clear of what of the road bends
+/// toward it between them. Where the road bends so far away from it that the door would
+/// not be by the road, there is none.
+fn plot_by(road: &Way, side: f32, place: f32) -> Option<Plot> {
+    let (low, high) = (place - PLOT.x, place + PLOT.x);
+    let ends = [road.line.at(low).0, road.line.at(high).0];
+    let out = (ends[1] - ends[0]).normalized().perpendicular() * side;
+    let (mut along, mut bulge) = (0.0, 0.0_f32);
+    for (a, b) in road.line.steps() {
+        along += a.distance(b);
+        if (low..high).contains(&along) {
+            bulge = bulge.max((b - ends[0]).dot(out));
+        }
+    }
+    let away = road.width / 2.0 + VERGE + PLOT.y + bulge;
+    let middle = (ends[0] + ends[1]) * 0.5;
+    (road.line.off(middle + out * bulge) < BACK).then_some(Plot {
+        at: middle + out * away,
+        to_road: out * -1.0,
+        size: road.size,
+    })
 }
 
 impl Town {
@@ -190,66 +244,66 @@ impl Town {
     /// Every free plot beside a road, as many as can be built side by side along each
     /// side of it.
     pub fn plots(&self, tuning: &Tuning) -> Vec<Plot> {
+        let grounds: Vec<Slab> = (self.roads.iter())
+            .flat_map(|road| road.footing(&self.roads, VERGE - 1.5))
+            .collect();
         let mut plots = Vec::new();
         // Along the whole of a road, for a road that meets it is in no way of a house on
         // its other side.
-        for road in &roads::runs(&self.roads) {
-            let of = tuning.road(road.size);
-            let (long, along) = (road.length(), (road.to - road.from).normalized());
-            let away = road.width / 2.0 + VERGE + PLOT.y;
+        for road in &roads::ways(&self.roads) {
+            let gap = tuning.road(road.size).gap;
+            let long = road.line.length();
             for side in [-1.0, 1.0] {
-                let out = along.perpendicular() * side;
-                let row = Slab::between(road.from + out * away, road.to + out * away, PLOT.y * 2.0);
-                // What stands by this side of the road at all. A house of its row has the
-                // gap at each side, less what the houses can be off their plots by.
-                let taken: Vec<Slab> = (self.roads.iter())
-                    .map(|other| other.footing(&self.roads).grown(VERGE - 0.5))
+                // What stands. A house of this row has the gap at each side, less what
+                // the houses can be off their plots by.
+                let taken: Vec<Slab> = (grounds.iter().copied())
                     .chain(self.houses.iter().map(|house| {
-                        let of_row = house.front().dot(out) < -0.99 && house.fronts(road);
-                        let aside = (of.gap - 2.0 * CROWDED).max(-CROWDED);
-                        let more = if of_row { aside + CROWDED } else { 0.0 };
+                        let aside = (gap - 2.0 * CROWDED).max(-CROWDED);
+                        let more = if house.in_row(road, side) { aside + CROWDED } else { 0.0 };
                         house.slab().grown(-CROWDED).longer(more, more)
                     }))
-                    .filter(|slab| slab.overlaps(&row))
                     .collect();
-                let plot_of = |place: f32| Slab {
-                    at: road.from + along * place + out * away,
-                    along,
-                    half: PLOT,
+                let free = |plot: &Slab| {
+                    plot.corners().iter().all(|&at| from_middle(at) < HOUSE_REACH)
+                        && !taken.iter().any(|slab| slab.near(plot) && slab.overlaps(plot))
                 };
                 // In the middle of what a row as long as this leaves over.
-                let pitch = (PLOT.x * 2.0 + of.gap).max(TRY);
-                let row_of = ((long + of.gap) / pitch).floor();
-                let over = (long + of.gap - row_of * pitch).max(0.0);
-                let mut place = PLOT.x + if taken.is_empty() { over / 2.0 } else { 0.0 };
+                let pitch = (PLOT.x * 2.0 + gap).max(TRY);
+                let row_of = ((long + gap) / pitch).floor();
+                let over = (long + gap - row_of * pitch).max(0.0);
+                let first = PLOT.x + over / 2.0;
+                let begun = plot_by(road, side, first.min(long / 2.0));
+                let bare = !self.houses.iter().any(|house| house.in_row(road, side))
+                    && begun.is_some_and(|plot| free(&plot.slab()));
+                let mut place = if bare { first } else { PLOT.x };
+                let mut last: Option<Slab> = None;
                 while place + PLOT.x <= long {
-                    let plot = plot_of(place);
-                    let free = plot.corners().iter().all(|&at| from_middle(at) < HOUSE_REACH)
-                        && !taken.iter().any(|slab| slab.overlaps(&plot));
-                    if free {
-                        plots.push(Plot {
-                            at: plot.at,
-                            to_road: out * -1.0,
-                            size: road.size,
-                        });
+                    let Some(plot) = plot_by(road, side, place) else {
+                        place += TRY;
+                        continue;
+                    };
+                    let slab = plot.slab();
+                    // On the inside of a bend they come nearer to one another.
+                    let clear = last.is_none_or(|last| !last.grown(-1.0).overlaps(&slab));
+                    if clear && free(&slab) {
+                        plots.push(plot);
+                        last = Some(slab);
+                        place += pitch;
+                    } else {
+                        place += TRY;
                     }
-                    place += if free { pitch } else { TRY };
                 }
             }
         }
         // Two roads that meet can each have a plot on the same ground.
-        let mut kept: Vec<(Slab, Plot)> = Vec::new();
+        let mut kept: Vec<Plot> = Vec::new();
         for plot in plots {
-            let slab = Slab {
-                at: plot.at,
-                along: plot.to_road.perpendicular(),
-                half: PLOT,
-            };
-            if !kept.iter().any(|(other, _)| other.grown(-CROWDED).overlaps(&slab)) {
-                kept.push((slab, plot));
+            let slab = plot.slab();
+            if !kept.iter().any(|other| other.slab().grown(-CROWDED).overlaps(&slab)) {
+                kept.push(plot);
             }
         }
-        kept.into_iter().map(|(_, plot)| plot).collect()
+        kept
     }
 
     /// Begins a house on a plot, a little off its middle and a little askew, and gives
@@ -267,14 +321,14 @@ impl Town {
             scale: rng.range_f32(0.93, 1.0),
             age: 0,
         };
-        self.fell(&house.slab());
+        self.fell(&[house.slab()]);
         self.houses.push(house);
         id
     }
 
-    fn fell(&mut self, slab: &Slab) {
-        let wide = slab.grown(34.0);
-        self.trees.retain(|tree| !wide.holds(tree.at));
+    fn fell(&mut self, ground: &[Slab]) {
+        let wide: Vec<Slab> = ground.iter().map(|slab| slab.grown(34.0)).collect();
+        self.trees.retain(|tree| !wide.iter().any(|slab| slab.holds(tree.at)));
     }
 
     /// Houses rise, and when it is time another is begun.
@@ -306,7 +360,10 @@ impl Town {
     /// The houses a road would go through.
     pub fn in_the_way<'a>(&'a self, plan: &Plan) -> impl Iterator<Item = &'a House> {
         let ground = plan.footing();
-        (self.houses.iter()).filter(move |house| house.slab().grown(-CROWDED).overlaps(&ground))
+        (self.houses.iter()).filter(move |house| {
+            let slab = house.slab().grown(-CROWDED);
+            ground.iter().any(|road| road.overlaps(&slab))
+        })
     }
 
     /// Lays a road that has no refusal. The houses and the trees it goes through go.
@@ -330,10 +387,11 @@ impl Town {
             if road.width <= 0.0 {
                 return Err(format!("road {} is {} wide", road.id, road.width));
             }
-            if road.length() < LEAST - 1.0 {
-                return Err(format!("road {} is {} long", road.id, road.length()));
+            let line = road.line();
+            if line.length() < LEAST - 1.0 {
+                return Err(format!("road {} is {} long", road.id, line.length()));
             }
-            if [road.from, road.to].iter().any(|&end| from_middle(end) > ROAD_REACH + 1.0) {
+            if line.0.iter().any(|&place| from_middle(place) > ROAD_REACH + 1.0) {
                 return Err(format!("road {} is off the green", road.id));
             }
         }
@@ -355,7 +413,7 @@ impl Town {
     pub fn left_by(&self, id: u32) -> Vec<&House> {
         let mut roads = self.roads.clone();
         roads::take_up(&mut roads, id);
-        let footings: Vec<Slab> = roads.iter().map(|road| road.footing(&roads)).collect();
+        let footings: Vec<Slab> = roads.iter().flat_map(|road| road.footing(&roads, 0.0)).collect();
         let stays = |house: &&House| {
             let slab = house.slab().grown(-CROWDED);
             roads.iter().any(|road| house.fronts(road))
@@ -371,7 +429,7 @@ impl Town {
         events.extend(gone.into_iter().map(|id| Event::HouseGone { id }));
         roads::take_up(&mut self.roads, id);
         for road in self.roads.clone() {
-            self.fell(&road.footing(&self.roads));
+            self.fell(&road.footing(&self.roads, 0.0));
         }
         self.full = false;
         events.push(Event::RoadTakenUp { id });

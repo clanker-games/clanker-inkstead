@@ -10,11 +10,13 @@ What the owner has said the game is, and what is still open. Add to it as things
 - Not for phones, and a browser can be given up if it has to be (2026-12-28).
 - The name is Inkstead (2026-12-29).
 - The player draws the roads and houses grow beside them by themselves, as in Cities: Skylines (2026-12-29). A build menu has three sizes of road to begin with, to be iterated on.
+- Roads can curve, and the buildings are to be more distinctive, like the first manuscript test buildings (2026-12-29).
+- Houses are made by code to look unique, of shapes that go by how much room there is, and not by AI (2026-12-29).
 
 ## Open
 
 - What the player does first, and what makes it a game: building freely, or needs, money, trade, defense, seasons.
-- How the roads feel to draw. These were the agent's choices, to be judged by playing: roads are straight pieces and never curves; a road through houses pulls them down, after a warning in red, where it could be refused; it costs nothing; and `Remove` is a fourth card the owner did not ask for. A road cannot be drawn through a crossing in one go: it is ended on the crossing and begun again.
+- How the roads feel to draw. These were the agent's choices, to be judged by playing: a curved road is a switch in the menu, drawn like a straight one and then bent with the mouse, with one bend to a road; a road through houses pulls them down, after a warning in red, where it could be refused; it costs nothing; and `Remove` is a fourth card the owner did not ask for. A road cannot be drawn through a crossing in one go: it is ended on the crossing and begun again.
 - What the size of a road changes besides its width and which houses come: now a path has mostly thatch and wide gaps, a high street tiles and slates wall to wall.
 - Whether people are seen, and whether each is simulated or only drawn.
 - How big a town gets. It decides how shadows are done: see `AGENTS.md`.
@@ -26,3 +28,4 @@ What the owner has said the game is, and what is still open. Add to it as things
 
 - 2026-12-29: a hamlet of seven houses on a green, and a view that moves, turns and zooms. The houses, trees and ground are the engine's ink toy's.
 - 2026-12-29: roads drawn with the mouse, by a drag or a click at each corner, in three sizes from a build menu; they snap to one another, cross and join; a house comes to a free plot beside one every 0.8 s; and a road can be removed. The green is three times as wide, with trees here and there that are cut down where a road or a house comes.
+- 2026-12-29: roads with a bend. They cross, join and are cut like straight ones, and houses stand along them on both sides.

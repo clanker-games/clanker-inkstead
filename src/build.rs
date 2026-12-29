@@ -1,10 +1,12 @@
 //! The hand of the player: the tool taken from the build menu, the road being drawn,
 //! and what a press of the mouse does. A road is drawn from a press to where the
-//! button is let go, or by a click at each of its corners.
+//! button is let go, or by a click at each of its corners. A curved one is then bent by
+//! moving the mouse, and a click more lays it.
 
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::curve::Curve;
 use crate::ground::from_middle;
 use crate::menu;
 use crate::roads::{self, Plan, Refusal, RoadSize};
@@ -51,6 +53,7 @@ const FOOTPATH: Act = Act::of(World::ACTIONS, "footpath");
 const LANE: Act = Act::of(World::ACTIONS, "lane");
 const STREET: Act = Act::of(World::ACTIONS, "high_street");
 const REMOVE: Act = Act::of(World::ACTIONS, "remove");
+const CURVED: Act = Act::of(World::ACTIONS, "curved");
 
 /// How far the pointer moves with the button down before it is a drag, in canvas
 /// pixels.
@@ -72,12 +75,17 @@ pub struct Draft {
     /// Whether it was a click, so that the next one ends the road and begins another
     /// there.
     pub by_clicks: bool,
+    /// Of a curved road, its other end, once that is set, and the ground that was
+    /// under the pointer then: it bends as the pointer goes from there.
+    pub end: Option<(Vec2, Vec2)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Build {
     pub tool: Option<Tool>,
     pub draft: Option<Draft>,
+    /// Whether roads are drawn curved.
+    pub curved: bool,
     /// The place on the ground under the pointer, and none over the menu.
     pub hover: Option<Vec2>,
     /// Why the last road was not laid, and the steps it is still told for.
@@ -95,7 +103,13 @@ impl Build {
             return None;
         };
         let width = tuning.road(size).width;
-        Some(roads::plan(&town.roads, size, width, draft.from, to))
+        let roads = &town.roads;
+        let Some((end, ground)) = draft.end else {
+            return Some(roads::plan(roads, size, width, draft.from, to));
+        };
+        let ends = [draft.from, end].map(|place| roads::snap(roads, place, width));
+        let curve: Curve = roads::bent(roads, ends[0], ends[1], to - ground);
+        Some(roads::plan_along(roads, size, width, curve))
     }
 
     /// Where a road would begin, when none is drawn yet.
@@ -142,6 +156,13 @@ impl Build {
             if pressed.held(tool.act().0) {
                 self.take((self.tool != Some(tool)).then_some(tool));
             }
+        }
+
+        let on_curve = input.pointer.is_some_and(menu::on_curve);
+        if pressed.held(CURVED) || pressed.mouse_left && on_curve {
+            self.curved = !self.curved;
+            // One that waits for its bend is given up.
+            self.draft = self.draft.take().filter(|draft| draft.end.is_none());
         }
 
         let over = input.pointer.and_then(menu::at);
@@ -202,16 +223,24 @@ impl Build {
                 ground,
                 dragged: false,
                 by_clicks: false,
+                end: None,
             });
             return;
         };
-        if draft.by_clicks {
+        if draft.end.is_some() {
             if down
                 && let Some(plan) = self.plan(town, tuning)
                 && self.lay(&plan, town, events)
-                && let Some(draft) = &mut self.draft
             {
-                draft.from = plan.to;
+                self.go_on_from(plan.curve.to);
+            }
+        } else if draft.by_clicks {
+            if down && let Some(plan) = self.plan(town, tuning) {
+                if self.curved {
+                    self.set_end(&plan, events);
+                } else if self.lay(&plan, town, events) {
+                    self.go_on_from(plan.curve.to);
+                }
             }
         } else if up {
             if input.pointer.is_some() && !draft.dragged {
@@ -221,7 +250,12 @@ impl Build {
             // To where it was drawn, and not to where the pointer is now: a menu may
             // have been open between the two.
             if let Some(plan) = self.plan_to(shown, town, tuning) {
-                self.lay(&plan, town, events);
+                if self.curved && self.set_end(&plan, events) {
+                    return;
+                }
+                if !self.curved {
+                    self.lay(&plan, town, events);
+                }
             }
             self.draft = None;
         } else {
@@ -231,6 +265,30 @@ impl Build {
             let by_view = self.hover.is_some_and(|at| at.distance(draft.ground) > DRAG_GROUND);
             draft.dragged |= by_hand || by_view;
         }
+    }
+
+    /// After a road is laid: drawn by clicks, the next begins where it ends.
+    fn go_on_from(&mut self, place: Vec2) {
+        self.draft = self.draft.take().filter(|draft| draft.by_clicks).map(|draft| Draft {
+            from: place,
+            end: None,
+            ..draft
+        });
+    }
+
+    /// Sets the other end of a curved road, or says why not. What else is wrong with
+    /// the straight road there can be right once it is bent.
+    fn set_end(&mut self, plan: &Plan, events: &mut Vec<Event>) -> bool {
+        if let Some(why @ (Refusal::Short | Refusal::OffTheGreen)) = plan.refusal {
+            self.refuse(why, events);
+            return false;
+        }
+        self.refused = None;
+        let ground = self.hover.unwrap_or(plan.curve.to);
+        if let Some(draft) = &mut self.draft {
+            draft.end = Some((plan.curve.to, ground));
+        }
+        true
     }
 
     fn refuse(&mut self, why: Refusal, events: &mut Vec<Event>) {
