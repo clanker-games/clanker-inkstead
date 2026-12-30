@@ -12,11 +12,12 @@ What the owner has said the game is, and what is still open. Add to it as things
 - The player draws the roads and houses grow beside them by themselves, as in Cities: Skylines (2026-12-29). A build menu has three sizes of road to begin with, to be iterated on.
 - Roads can curve, and the buildings are to be more distinctive, like the first manuscript test buildings (2026-12-29).
 - Houses are made by code to look unique, of shapes that go by how much room there is, and not by AI (2026-12-29).
+- Judged by the owner in the window (2026-12-29): the build menu feels good, bending a road with the mouse feels natural, and a road drawn through houses pulls them down, after its warning in red, and is not refused.
 
 ## Open
 
 - What the player does first, and what makes it a game: building freely, or needs, money, trade, defense, seasons.
-- How the roads feel to draw. These were the agent's choices, to be judged by playing: a curved road is a switch in the menu, drawn like a straight one and then bent with the mouse, with one bend to a road; a road through houses pulls them down, after a warning in red, where it could be refused; it costs nothing; and `Remove` is a fourth card the owner did not ask for. A road cannot be drawn through a crossing in one go: it is ended on the crossing and begun again.
+- The rest of how roads are drawn, which were the agent's choices: one bend to a road; a road costs nothing; and `Remove` is a fourth card the owner did not ask for. A road cannot be drawn through a crossing in one go: it is ended on the crossing and begun again.
 - What the size of a road changes besides its width and which houses come: now a path has low, wide houses, much thatch, cottages, barns and windmills, and a high street narrow, high ones with tiles and slates, shops and the guildhall.
 - Which buildings there are and when they come: a chapel from about 22 houses and a guildhall from about 14, by themselves, were the agent's choice. Whether the player places the great ones.
 - Whether people are seen, and whether each is simulated or only drawn.
