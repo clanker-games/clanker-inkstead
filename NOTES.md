@@ -15,6 +15,15 @@ v0.3, dated today, and commits nothing. -->
 - Hardly two houses are alike: how wide a plot is, how deep, by what road and whether at a corner decides what is built on it.
 - Townhouses, shops, cottages with gardens and barns come by themselves.
 - Families need water, bread and work: place wells, mills and markets where they can walk to them. Wide roads are quicker to walk.
+- People walk the streets: to the well, to the mill for bread, to work, to church and to one another. Point at one to read who it is and where they are off to.
+- Lay out fields beside a road, as large as you like. A windmill grinds far more with fields near it, and the crops are sown, ripen and are cut.
+- A watermill on the river feeds the most families of all, and a fishery feeds some with no field.
+- More places of work: a smithy, and a quarry at the foot of a hill.
+- Squares with a fountain, gardens, orchards, inns and stone crosses make a street better to live in: houses there have room for more families, and put out flowers and banners.
+- Hills of rock and grass, which roads and houses go round. A windmill near them has more wind.
+- Pigs in the orchards, sheep on the stubble, swans and fishing boats on the river, and carts that bring the grain to the mill.
+- The border of the page is painted as the town grows, with beasts in its margins, and a picture for each great thing the town does.
+- Seven achievements.
 - A street that is served well fills up and its houses grow taller. One that is not empties, and its houses fall down.
 - At 30 families the hamlet is a village and a house with no bread empties, and at 80 it is a town and one with no work does.
 - Earn a chapel at 40 families and a guildhall at 100, and place them yourself.
@@ -23,7 +32,10 @@ v0.3, dated today, and commits nothing. -->
 - A river winds over the green, another in each town. A road drawn across it gets a bridge, and what you place on one bank serves the other over it.
 
 ## Interface
-- A build menu at the foot of the page, by mouse or the keys 1 to 9 and C.
+- A build menu at the foot of the page in four leaves, by mouse or by Tab and the keys 1 to 6. X removes, and C bends roads.
+- Stop time with Space, or have it go two or four times as fast with T. You can build while it stands.
+- Three towns can be kept, each with a name of its own. The one you play is kept every minute.
+- Sounds for all you do, the river, the wind and the mills as you come near them, and two tunes.
 - The top of the page counts the families and what they lack, and says what the town needs next. Point at a house or a building to read about it.
 
 ## Fixes

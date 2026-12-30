@@ -15,21 +15,30 @@ What the owner has said the game is, and what is still open. Add to it as things
 - Judged by the owner in the window (2026-12-29): the build menu feels good, bending a road with the mouse feels natural, and a road drawn through houses pulls them down, after its warning in red, and is not refused.
 - What makes it a game (2026-12-29, "Build the loop"): families need water, bread and work, from wells, mills and markets the player places, which reach as far as people walk along the roads. A town that is served well grows, and one that is not empties. The chapel and the guildhall are earned and placed by the player. No money, trade or seasons until that is fun by itself. "I don't want a completely peaceful builder".
 - Rivers, hills and bridges are wanted, after the needs (2026-12-29).
+- The good things come first and the bad things after (2026-12-29): "while i want think like stoppages, maybe pestilence, robbers, ect long term, lets work on the "happy" path / peaceful stuff first. once all the "good" things are built, we can add the "bad" things to make gameplay be more intentional / have a challenge". Nothing that harms a town is built until the owner says so.
+- The good things, a list the agent made and the owner sent it to build in full that night, people first (2026-12-29): people in the streets, farms and food, squares and gardens, a page that fills in, hills, and along the way saving, stopping time and having it go faster, and sound.
 
 ## Open
 
 - Whether money, trade, defense or seasons come on top of the needs.
 - What goes on pressing a town that is served well. As it is, one that has what it needs stands still in peace: families leave when it grows to a village or a town and wants more, and when a road or a building is taken away. Tried in the review: a mill that stands still for a while now and then, which makes spare mills, and where they stand, worth having. Others: fire, a bad harvest.
-- The numbers and the finer rules of the needs, which were the agent's choices, to be judged by playing: in a hamlet a house keeps one family with water, two with bread, and as many as it has room for with work, when it also grows; from 30 families it is a village, where a house without bread empties, and from 80 a town, where one without work does; a third floor is for those by a chapel; a cottage feeds itself from its garden, which is what a footpath is good for; a well serves 30 families, a mill 70, a market 50 and a guildhall 120; buildings cost nothing but their ground; a home in the way of one goes, after a warning; and an empty house falls down.
-- Whether the guildhall should give something a market cannot: now it is a large market.
+- The numbers and the finer rules of the needs, which were the agent's choices, to be judged by playing: in a hamlet a house keeps one family with water, two with bread, and as many as it has room for with work, when it also grows; from 30 families it is a village, where a house without bread empties, and from 80 a town, where one without work does; a third floor is for those by a chapel; a cottage feeds itself from its garden, which is what a footpath is good for; a well serves 30 families, a windmill 20 by itself and up to 70 with fields, a market 50, a smithy 60 and a guildhall 120; buildings cost nothing but their ground; a home in the way of one goes, after a warning; and an empty house falls down.
+- Whether the guildhall gives enough that a market cannot: it is a large market, and since the night of 2026-12-29 it also counts as a kind of comfort, which was the agent's choice.
 - The rest of how roads are drawn, which were the agent's choices: one bend to a road; a road costs nothing; and `Remove` is a fourth card the owner did not ask for. A road cannot be drawn through a crossing in one go: it is ended on the crossing and begun again.
 - What the size of a road changes: a street is a third quicker to walk than a path, so what stands by one reaches farther, and a path has low, wide houses, much thatch, cottages and barns, where a street has narrow, high ones with tiles and slates, and shops.
-- Whether people are seen, and whether each is simulated or only drawn.
 - How big a town gets. It decides how shadows are done: see `AGENTS.md`.
-- The river, which was the agent's choice (2026-12-29, after "you can also work on land section though if you would like"): one to a town, made by chance and never drawn by the player, which asks for a bridge and takes ground, and costs nothing besides. Whether it should be worth more, a watermill or fish.
-- Hills. They change more than the river did: roads and houses are flat and stand at one height, and so do the ink, the shadows and the place under the pointer. To settle first is what they are for: ground that cannot be built on, a slower walk uphill, or only a sight.
+- The river, which was the agent's choice (2026-12-29, after "you can also work on land section though if you would like"): one to a town, made by chance and never drawn by the player, which asks for a bridge and takes ground, and costs nothing besides. It is worth a watermill and a fishery since the same night.
+- All that the good things are, which were the agent's choices in a night when the owner asked for no questions, to be judged by playing:
+  - People are only drawn, and no rule hangs on them. About as many are out as there are families, 220 at the most.
+  - Fields are drawn out by hand in squares, and their grain feeds the mills. The crops' year of five minutes is only a sight: there are no seasons and no bad harvest.
+  - Hills are ground nothing stands on and no road climbs, a foot for a quarry and wind for a mill. They cannot be walked up.
+  - The river has a watermill, which wants fields and feeds the most, and a fishery, which wants none and feeds few.
+  - A comfort in reach gives a house room for one family more, two kinds for two and four kinds for three. None is needed, and nothing goes when one is taken down but the families it had room for.
+  - The border is whole at 260 families, and never fades when some leave. The pictures are of a village, a hundred squares of field, a bridge, a chapel, a town and a guildhall.
+  - Grain goes to the mill built first. Mills, markets and smithies reach farther than at first, after towns played by the computer stood still for want of them: the page's advice alone now leads to some 155 to 195 families in an hour, where it led to 80, and a player who builds densely to some 260.
+  - Time stops, or goes two or four times as fast. The town is kept each minute.
+- The sounds: nobody has listened to any of them. `cargo sim sound --page` makes a page to hear each and mark it. The murmur of a town wants a recording.
 - Alone or together.
-- Whether the page is part of the game: borders that fill as the town grows, creatures in the margins, a page a year.
 
 ## Built
 
@@ -39,3 +48,4 @@ What the owner has said the game is, and what is still open. Add to it as things
 - 2026-12-29: seven distinctive buildings, a guildhall, a townhouse, a chapel, a shop, a cottage, a barn and a windmill whose sails turn, and homes put together by code of about 180 shapes: three widths, one to three floors, three forms of roof in five covers, six ground floors and six upper ones, with wings, lean-tos, turrets, bays, dormers, chimneys and small things where there is room. Every part was made for its places, so what goes with what is a rule in `house_view.rs`. A house looks at its neighbors: of six throws the one least like them is built.
 - 2026-12-29: families and their needs, five buildings the player places, a count of families and a line of advice at the top of the page, marks over houses that lack something, and what a building would do told before it is placed.
 - 2026-12-29: a river that winds over the green, with a bank on either side to build on, and a bridge wherever a road crosses it: walls of stone for a lane or a high street, a rail of oak for a footpath.
+- 2026-12-29, in the night: the whole list of good things above. People, carts, animals and boats; fields, a watermill, a fishery, a smithy and a quarry; hills; a square, a garden, an orchard, an inn and a stone cross; a painted border with six pictures and six beasts; two tunes and some twenty sounds; saving, stopping and hurrying time; and a build menu in four leaves.
