@@ -214,6 +214,7 @@ fn houses_stand_along_a_bend() {
         house_every: 0.0,
         needs: false,
         river: false,
+        hills: false,
         ..Tuning::default()
     };
     for bend in [500.0, 1100.0, -900.0] {

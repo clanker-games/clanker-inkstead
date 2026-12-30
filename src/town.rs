@@ -12,9 +12,11 @@ use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::curve::Line;
+use crate::fields::{Field, Patch};
+use crate::hills::Hills;
 use crate::ground::{Slab, from_middle, grown};
 use crate::homes::{DEEP, DEEP_WING, FRONTS, Kind, Room, Side};
-use crate::needs::{Building, Met, Need, Rank, Walks, families, supply};
+use crate::needs::{Building, Met, Need, Rank, Walks, better, families, supply};
 use crate::roads::{self, LEAST, Plan, ROAD_REACH, Road, RoadSize, Way};
 use crate::river::{River, WATER};
 use crate::site::Site;
@@ -26,6 +28,8 @@ pub const HOUSE_REACH: f32 = 2330.0;
 
 /// The grass between a road's side and a house's eaves.
 pub const VERGE: f32 = 10.0;
+/// How wide the way is to a door or a field that is off its road.
+pub const TRACK: f32 = 40.0;
 /// How much nearer two houses' eaves can be than they are: a street's are crowded.
 pub const CROWDED: f32 = 8.0;
 /// How much farther than in a straight row a door can be from a road that bends.
@@ -49,6 +53,8 @@ pub struct House {
     pub kind: Kind,
     pub at: Vec2,
     pub facing: f32,
+    /// Of one that stands off its road, by the river or a hill, where its way meets it.
+    pub gate: Option<Vec2>,
     /// How large it is, near 1.
     pub scale: f32,
     /// The steps since it was begun, up to [`GROWING`].
@@ -57,6 +63,10 @@ pub struct House {
     pub families: u32,
     /// The needs that were met when they were last shared out.
     pub met: Met,
+    /// Of each need, the id of the building it was met by, or 0.
+    pub by: [u32; 5],
+    /// How many kinds of comfort are in its reach.
+    pub comforts: u32,
     /// The steps since its last change, or since its needs were met otherwise. Below
     /// nought its families have some patience left.
     pub since: i32,
@@ -71,10 +81,13 @@ impl House {
             kind,
             at,
             facing: 0.0,
+            gate: None,
             scale: 1.0,
             age: 0,
             families: 0,
             met: Met::default(),
+            by: [0; 5],
+            comforts: 0,
             since: 0,
             held: None,
         }
@@ -82,7 +95,32 @@ impl House {
 
     /// A place on the road before its door.
     pub fn door(&self) -> Vec2 {
-        self.at + self.front() * (self.slab().half.y + VERGE + 20.0)
+        self.gate.unwrap_or_else(|| self.at + self.front() * (self.slab().half.y + VERGE + 20.0))
+    }
+
+    /// The way from its front to its road, of one that is off it.
+    pub fn track(&self) -> Option<Slab> {
+        let front = self.at + self.front() * self.slab().half.y;
+        self.gate.map(|gate| Slab::between(front, gate, TRACK))
+    }
+
+    /// What it covers less a strip at its back, which at the river may be over the water.
+    pub fn dry(&self) -> Slab {
+        let slab = self.slab();
+        let back = if self.gate.is_some() { 17.0 } else { 0.0 };
+        Slab {
+            at: slab.at + self.front() * back,
+            half: vec2(slab.half.x, slab.half.y - back),
+            ..slab
+        }
+    }
+
+    /// The most families that can live in it, by the comforts in its reach too.
+    pub fn room(&self) -> u32 {
+        match self.kind.room() {
+            0 => 0,
+            room => room + better(self.comforts),
+        }
     }
 
     /// How many times as long as another it takes to do a thing, so that a street does
@@ -154,6 +192,9 @@ impl House {
 
     /// Whether it is of the row on a side of a road, -1 or 1.
     fn in_row(&self, road: &Way, side: f32) -> bool {
+        if self.gate.is_some() {
+            return false;
+        }
         let (on, along) = road.line.nearest(self.at);
         let way = road.line.at(along).1;
         let out = (self.at - on).normalized();
@@ -180,6 +221,12 @@ pub struct Town {
     pub houses: Vec<House>,
     pub trees: Vec<Tree>,
     pub river: River,
+    pub hills: Hills,
+    pub fields: Vec<Field>,
+    /// The families the mills could feed with more grain than the fields bring them.
+    pub hungry: u32,
+    /// The steps since it was founded.
+    pub clock: u32,
     /// The steps to the next house.
     pub wait: u32,
     /// Whether no plot was free, with water in reach of it, when one was last looked for,
@@ -344,6 +391,10 @@ impl Town {
             houses: Vec::new(),
             trees: Vec::new(),
             river: River::default(),
+            hills: Hills::default(),
+            fields: Vec::new(),
+            hungry: 0,
+            clock: 0,
             wait: steps(tuning.house_every),
             full: false,
             barren: None,
@@ -388,13 +439,20 @@ impl Town {
             let Town { trees, river, .. } = &mut town;
             trees.retain(|tree| river.off(tree.at) > WATER / 2.0 + 75.0);
         }
+        if tuning.hills {
+            let river = &town.river;
+            town.hills = Hills::new(|at| river.off(at) - WATER / 2.0, rng);
+            let Town { trees, hills, .. } = &mut town;
+            trees.retain(|tree| hills.off(tree.at) > 50.0);
+        }
         town
     }
 
-    /// A road that is planned, with what the river has against it.
+    /// A road that is planned, with what the river and the hills have against it.
     pub fn over(&self, plan: Plan) -> Plan {
+        let land = || self.hills.refuses(&plan).or_else(|| self.river.refuses(&plan, &self.roads));
         Plan {
-            refusal: plan.refusal.or_else(|| self.river.refuses(&plan, &self.roads)),
+            refusal: plan.refusal.or_else(land),
             ..plan
         }
     }
@@ -416,6 +474,9 @@ impl Town {
             .flat_map(|road| road.footing(&self.roads, VERGE - 1.5))
             .chain(self.river.slabs(VERGE))
             .chain(self.river.feet(&roads::ways(&self.roads), VERGE + 2.0))
+            .chain(self.hills.slabs(VERGE))
+            .chain(self.fields.iter().flat_map(|field| [field.slab().grown(VERGE), field.track().grown(4.0)]))
+            .chain(self.houses.iter().filter_map(House::track).map(|track| track.grown(4.0)))
             .collect();
         let mut plots = Vec::new();
         // Along the whole of a road, for a road that meets it is in no way of a house on
@@ -557,10 +618,8 @@ impl Town {
         self.trees.retain(|tree| !wide.iter().any(|slab| slab.holds(tree.at)));
     }
 
-    /// Houses are built up, their families come and go, and when it is time another is
-    /// begun.
-    pub fn step(&mut self, tuning: &Tuning, rng: &mut Rng, events: &mut Vec<Event>) {
-        self.wind = (self.wind + 0.011) % TAU;
+    /// Each house that is being built is a step further.
+    pub fn build_up(&mut self) {
         for house in &mut self.houses {
             house.age += 1;
             if house.age == GROWING && Building::of(house.kind).is_some() {
@@ -570,6 +629,14 @@ impl Town {
             }
             house.age = house.age.min(GROWING);
         }
+    }
+
+    /// Houses are built up, their families come and go, and when it is time another is
+    /// begun.
+    pub fn step(&mut self, tuning: &Tuning, rng: &mut Rng, events: &mut Vec<Event>) {
+        self.wind = (self.wind + 0.011) % TAU;
+        self.clock = self.clock.wrapping_add(1);
+        self.build_up();
         self.share = self.share.saturating_sub(1);
         if self.share == 0 {
             self.share = SHARE;
@@ -710,20 +777,28 @@ impl Town {
             bread: true,
             work: true,
             chapel: true,
+            comfort: true,
         };
+        self.hungry = (self.houses.iter().zip(&reach.serves))
+            .filter(|(house, _)| house.age == GROWING && Building::of(house.kind).is_some_and(Building::is_mill))
+            .map(|(house, &serves)| self.mill_most(house, tuning) - serves)
+            .sum();
         let mut fallen = Vec::new();
+        let ids: Vec<u32> = self.houses.iter().map(|house| house.id).collect();
         for (k, house) in self.houses.iter_mut().enumerate() {
-            let room = house.kind.room();
-            if room == 0 {
+            if house.kind.room() == 0 {
                 continue;
             }
+            let (room, before) = (reach.rooms[k], house.room());
+            house.comforts = reach.comforts[k];
             let met = if tuning.needs { supply.met[k] } else { all };
             let keeps = met.keeps(room, wants);
             // A change for the better or the worse takes its time from when it comes.
-            if keeps != house.met.keeps(room, wants) {
+            if keeps != house.met.keeps(before, wants) {
                 house.since = 0;
             }
             house.met = met;
+            house.by = supply.by[k].map(|by| by.map_or(0, |by| ids[by]));
             if house.age < GROWING {
                 continue;
             }
@@ -791,6 +866,7 @@ impl Town {
         events.extend(site.gone.iter().map(|&id| Event::HouseGone { id }));
         let id = self.ids.next_id();
         self.fell(&[site.house.slab()]);
+        self.fell(&site.house.track().into_iter().collect::<Vec<_>>());
         self.houses.push(House {
             id,
             ..site.house.clone()
@@ -810,6 +886,49 @@ impl Town {
         events.push(Event::HouseGone { id });
     }
 
+    /// Lays out a field that is not refused, and gives its id. The homes and the trees there
+    /// go.
+    pub fn sow(&mut self, patch: &Patch, events: &mut Vec<Event>) -> u32 {
+        self.houses.retain(|house| !patch.gone.contains(&house.id));
+        events.extend(patch.gone.iter().map(|&id| Event::HouseGone { id }));
+        let id = self.ids.next_id();
+        let field = Field { id, crop: self.next_crop(), ..patch.field.clone() };
+        self.fell(&[field.slab(), field.track()]);
+        self.fields.push(field);
+        self.changed();
+        events.push(Event::FieldSown { id });
+        id
+    }
+
+    /// Gives up a field.
+    pub fn leave(&mut self, id: u32, events: &mut Vec<Event>) {
+        self.fields.retain(|field| field.id != id);
+        self.changed();
+        events.push(Event::FieldGone { id });
+    }
+
+    /// What is given is shared out anew at the next step, and there may be ground free.
+    fn changed(&mut self) {
+        self.full = false;
+        self.share = 0;
+    }
+
+    /// The fields a road would go through.
+    pub fn fields_in_the_way(&self, plan: &Plan) -> Vec<u32> {
+        let ground = plan.footing();
+        let hit = |field: &&Field| ground.iter().any(|road| road.overlaps(&field.slab()));
+        self.fields.iter().filter(hit).map(|field| field.id).collect()
+    }
+
+    /// The fields that no road would go by with the piece `id` gone.
+    pub fn fields_left_by(&self, id: u32) -> Vec<u32> {
+        let mut roads = self.roads.clone();
+        roads::take_up(&mut roads, id);
+        let by = |field: &Field| roads.iter().any(|road| road.line().off(field.gate) < road.width / 2.0 + 5.0);
+        let hit = |field: &Field| !crate::hills::is_clear_of(&roads, &field.slab().grown(-CROWDED));
+        self.fields.iter().filter(|field| !by(field) || hit(field)).map(|field| field.id).collect()
+    }
+
     /// The houses a road would go through.
     pub fn in_the_way<'a>(&'a self, plan: &Plan) -> impl Iterator<Item = &'a House> {
         let ground = plan.footing();
@@ -824,6 +943,9 @@ impl Town {
         let gone: Vec<u32> = self.in_the_way(plan).map(|house| house.id).collect();
         self.houses.retain(|house| !gone.contains(&house.id));
         events.extend(gone.into_iter().map(|id| Event::HouseGone { id }));
+        for id in self.fields_in_the_way(plan) {
+            self.leave(id, events);
+        }
         self.fell(&plan.footing());
         let pieces = roads::lay(&mut self.roads, &mut self.ids, plan).len();
         self.full = false;
@@ -855,10 +977,13 @@ impl Town {
             if from_middle(house.at) > HOUSE_REACH || house.age > GROWING {
                 return Err(format!("house {} is off the green, or older than it can be", house.id));
             }
-            if self.river.wets(&house.slab()) {
+            if self.river.wets(&house.dry()) {
                 return Err(format!("house {} is in the river", house.id));
             }
-            if house.families > house.kind.room() {
+            if self.hills.hold(&house.slab().grown(-60.0)) {
+                return Err(format!("house {} is on a hill", house.id));
+            }
+            if house.families > house.kind.room() + better(9) {
                 return Err(format!("house {} has {} families", house.id, house.families));
             }
         }
@@ -886,6 +1011,9 @@ impl Town {
 
     /// Takes up a piece of road, and with it the houses that no other road goes by.
     pub fn take_up(&mut self, id: u32, events: &mut Vec<Event>) {
+        for id in self.fields_left_by(id) {
+            self.leave(id, events);
+        }
         let gone: Vec<u32> = self.left_by(id).iter().map(|house| house.id).collect();
         self.houses.retain(|house| !gone.contains(&house.id));
         events.extend(gone.into_iter().map(|id| Event::HouseGone { id }));

@@ -101,7 +101,7 @@ fn every_house_is_seen_from_where_the_game_begins() {
 /// give the script what brings each kind of screen up.
 #[test]
 fn every_frame_with_a_scene_is_drawn_on_the_gpu() {
-    let script = "wait:10 right:10 zoom_in:40 turn_left:10 zoom_out:60 lane wait@300,60:3 \
+    let script = "wait:10 right:10 zoom_in:40 turn_left:10 zoom_out:60 card_2 wait@300,60:3 \
                   mouse_left@300,60:3 mouse_left@500,90:5 wait@500,90:20 mouse_left@320,100:2 \
                   mouse_left@420,250:3 wait@420,250:9 remove wait@400,75:5";
     let script = Script::parse_for::<World>(script).expect("a valid script");

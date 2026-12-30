@@ -10,7 +10,7 @@ use crate::ground::{Slab, from_middle, grown};
 use crate::needs::{Building, Walks};
 use crate::river::{PIECE, WATER};
 use crate::roads::{RoadSize, Way, ways};
-use crate::site::Site;
+use crate::site::{Site, Unfit};
 use crate::town::{GROWING, House, Town};
 use crate::view::{KEYS, casing, chance, either, fill, green_edge, green_rim};
 use crate::{CANVAS, Tuning, World, house_view, ledger};
@@ -298,6 +298,16 @@ pub fn draw_outline(world: &World, camera: &Camera3, d: &mut DrawList) {
     if let Some(house) = build.doomed_building(town) {
         outline(&house.slab().corners(), KEYS, camera, d);
     }
+    if let Some(field) = build.doomed_field(town).and_then(|id| town.fields.iter().find(|field| field.id == id)) {
+        outline(&field.slab().corners(), KEYS, camera, d);
+    }
+    if let Some(patch) = build.shown_patch(town) {
+        let color = if patch.unfit.is_some() { KEYS } else { SOUND_ROAD };
+        outline(&patch.field.slab().corners(), color, camera, d);
+        if patch.unfit != Some(Unfit::NoRoad) {
+            outline(&patch.field.track().corners(), color, camera, d);
+        }
+    }
 }
 
 /// The ground a building would take, and how far along the roads people walk to it.
@@ -309,6 +319,9 @@ pub fn draw_site(world: &World, site: &Site, camera: &Camera3, d: &mut DrawList)
         draw_reach(world, &site.house, camera, d);
         // No wash, which would hide the building in it.
         trail(&[a, b, c, e, a], 1.6, SOUND_ROAD, camera, d);
+        if let Some(track) = site.house.track() {
+            outline(&track.corners(), SOUND_ROAD, camera, d);
+        }
     }
 }
 
@@ -432,6 +445,11 @@ pub fn draw_hand(world: &World, build: &Build, tuning: &Tuning, d: &mut DrawList
     }
     if let Some(road) = build.doomed(town).and_then(|id| town.roads.iter().find(|road| road.id == id)) {
         for house in town.left_by(road.id) {
+            doom(house, d);
+        }
+    }
+    if let Some(patch) = build.shown_patch(town).filter(|patch| patch.unfit.is_none()) {
+        for house in town.houses.iter().filter(|house| patch.gone.contains(&house.id)) {
             doom(house, d);
         }
     }

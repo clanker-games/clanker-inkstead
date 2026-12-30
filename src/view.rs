@@ -10,13 +10,16 @@ use engine::prelude::*;
 
 use crate::curve::Line;
 use crate::ground::from_middle;
+use crate::field_view;
 use crate::house_view;
-use crate::needs::Building;
+use crate::fields::Patch;
+use crate::needs::{Building, Need};
+use crate::page;
 use crate::river::WATER;
 use crate::roads::RoadSize;
 use crate::site::{Gain, Site, Unfit};
 use crate::town::Tree;
-use crate::{CANVAS, Tuning, World, ledger, menu, road_view};
+use crate::{CANVAS, Tuning, World, ledger, life, menu, people, road_view};
 
 /// The way the light lies: high enough to lie along no roof of the common pitch, 1.25. A
 /// roof it lies along is specked with its own shadow from far off, on the GPU, which the
@@ -173,6 +176,7 @@ fn draw_ground(world: &World, d: &mut DrawList) {
         .scale(GREEN)
         .no_shadow()
         .tag("green", 0);
+    page::draw(&world.page, d);
     road_view::draw_river(&world.town, world.view.unit(&world.tuning), d);
     road_view::draw(&world.town, world.view.unit(&world.tuning), d);
     let roads: Vec<(Line, f32)> =
@@ -231,7 +235,10 @@ pub fn draw(world: &World, d: &mut DrawList) {
         .shadows((far * 0.8).clamp(420.0, 2600.0))
         .shadow_steps(world.tuning.shadow_steps);
     draw_ground(world, d);
+    field_view::draw(&world.town, d);
     house_view::draw(&world.town, d);
+    life::draw(&world.town, d);
+    people::draw(&world.people, &world.town, d);
     draw_trees(world, &camera, d);
     road_view::draw_hand(world, &world.build, &world.tuning, d);
     d.end_scene();
@@ -247,12 +254,20 @@ pub fn draw(world: &World, d: &mut DrawList) {
     }
     ledger::marks(world, &camera, &gain.houses, d);
     ledger::draw(world, d);
+    if let Some((deed, _)) = world.page.news {
+        menu::paper_slip("news", vec2(CANVAS.0 as f32 / 2.0, 62.0), deed.words(), KEYS, d);
+    }
     menu::draw(world, d);
     draw_word(world, &camera, d);
     let said = match (&site, looked_at) {
         (Some(site), _) => Some(site_words(site, &gain, world)),
         (None, Some(house)) => Some((ledger::about(house, world), WORDS)),
-        _ => None,
+        _ => world.build.shown_patch(&world.town).map(|patch| patch_words(&patch, world)).or_else(|| {
+            ledger::met(world)
+                .map(|walker| walker.about(&world.town))
+                .or_else(|| ledger::field(world).map(|field| ledger::about_field(field, world)))
+                .map(|words| (words, WORDS))
+        }),
     };
     if let (Some((words, ink)), Some(at)) = (said, world.build.hover)
         && let Some(at) = camera.project(at.at_height(0.0), CANVAS)
@@ -279,12 +294,39 @@ fn site_words(site: &Site, gain: &Gain, world: &World) -> (String, Color) {
         (Building::Chapel, 0) => "No house in reach would grow by it".to_string(),
         (Building::Chapel, 1) => "A house can grow taller by it".to_string(),
         (Building::Chapel, _) => format!("{} houses can grow taller by it", gain.count),
+        _ if building.gives() == Need::Comfort => match gain.count {
+            0 if gain.houses.is_empty() => "No house is in its reach".to_string(),
+            0 => "Three kinds of these by a house make it room for more".to_string(),
+            1 => "Room for a family more in the houses by it".to_string(),
+            _ => format!("Room for {} families more in the houses by it", gain.count),
+        },
+        (Building::Mill | Building::Watermill, _) if world.town.brings(site, &world.tuning) == 0 => {
+            "It grinds the grain of fields, and none is in its reach".to_string()
+        }
         (_, 0) => "No families in reach need it yet".to_string(),
         (_, 1) => format!("{} for a family more", capital(building.gives().name())),
         _ => format!("{} for {} families more", capital(building.gives().name()), gain.count),
     };
     let gone = world.town.houses.iter().filter(|house| site.gone.contains(&house.id));
-    match ledger::will_go(gone) {
+    match ledger::will_go(gone, 0) {
+        Some(goes) => (format!("{words}, but {goes}"), KEYS),
+        None => (words, WORDS),
+    }
+}
+
+/// What is told of a field in hand.
+fn patch_words(patch: &Patch, world: &World) -> (String, Color) {
+    if let Some(why) = patch.unfit {
+        return (why.words().to_string(), KEYS);
+    }
+    let grain = patch.field.grain(&world.tuning);
+    let words = if world.town.has_mill_by(patch.field.gate, &world.tuning) {
+        format!("Grain for {grain} families")
+    } else {
+        format!("Grain for {grain} families, but no mill is near it")
+    };
+    let gone = world.town.houses.iter().filter(|house| patch.gone.contains(&house.id));
+    match ledger::will_go(gone, 0) {
         Some(goes) => (format!("{words}, but {goes}"), KEYS),
         None => (words, WORDS),
     }
@@ -308,7 +350,7 @@ fn draw_word(world: &World, camera: &Camera3, d: &mut DrawList) {
         let bending = build.draft.as_ref().is_some_and(|draft| draft.end.is_some());
         let place = build.hover.filter(|_| bending).unwrap_or(plan.curve.to);
         let Some(at) = by(place) else { return };
-        let gone = ledger::will_go(town.in_the_way(&plan));
+        let gone = ledger::will_go(town.in_the_way(&plan), town.fields_in_the_way(&plan).len());
         // A road just begun is short, and that is no fault yet.
         let short = plan.curve.from.distance(plan.curve.to) < plan.width / 2.0 + 60.0;
         let begun = short && !bending;
@@ -320,7 +362,7 @@ fn draw_word(world: &World, camera: &Camera3, d: &mut DrawList) {
     } else if let Some((why, _)) = build.refused {
         menu::slip(vec2(CANVAS.0 as f32 / 2.0, 282.0), why.words(), KEYS, d);
     } else if let (Some(id), Some(at)) = (build.doomed(town), build.hover)
-        && let Some(goes) = ledger::will_go(town.left_by(id).into_iter())
+        && let Some(goes) = ledger::will_go(town.left_by(id).into_iter(), town.fields_left_by(id).len())
         && let Some(at) = by(at)
     {
         menu::slip(at, &capital(&goes), KEYS, d);

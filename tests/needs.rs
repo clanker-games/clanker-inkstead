@@ -54,13 +54,22 @@ impl Play {
 }
 
 /// As many of a building as one likes.
-fn free(tuning: &mut Tuning, building: Building) {
+pub fn free(tuning: &mut Tuning, building: Building) {
     let numbers = match building {
         Building::Well => &mut tuning.well,
         Building::Mill => &mut tuning.mill,
         Building::Market => &mut tuning.market,
         Building::Chapel => &mut tuning.chapel,
         Building::Guildhall => &mut tuning.guildhall,
+        Building::Watermill => &mut tuning.watermill,
+        Building::Fishery => &mut tuning.fishery,
+        Building::Smithy => &mut tuning.smithy,
+        Building::Quarry => &mut tuning.quarry,
+        Building::Inn => &mut tuning.inn,
+        Building::Square => &mut tuning.square,
+        Building::Garden => &mut tuning.garden,
+        Building::Orchard => &mut tuning.orchard,
+        Building::Cross => &mut tuning.cross,
     };
     (numbers.first, numbers.every) = (0, 0);
 }
@@ -256,7 +265,7 @@ fn a_building_that_fits_is_on_nothing() {
         }
         let mut placed = 0;
         for _ in 0..120 {
-            let building = Building::ALL[play.rng.index(5)];
+            let building = Building::ALL[play.rng.index(Building::ALL.len())];
             let at = vec2(play.rng.range_f32(-1500.0, 1500.0), play.rng.range_f32(-1500.0, 1500.0));
             let site = play.town.site(building, at, &play.tuning);
             if site.unfit.is_none() {
@@ -334,7 +343,7 @@ fn a_town_that_is_played_well_earns_its_great_buildings() {
 
 #[test]
 fn a_house_keeps_as_many_as_its_needs_let_it() {
-    let met = |water, bread, work| Met { water, bread, work, chapel: false };
+    let met = |water, bread, work| Met { water, bread, work, chapel: false, comfort: false };
     let keeps = |rank: Rank, water, bread, work| met(water, bread, work).keeps(4, rank.wants());
     for (rank, of) in [(Rank::Hamlet, [0, 1, 2, 4]), (Rank::Village, [0, 0, 2, 4]), (Rank::Town, [0, 0, 0, 4])] {
         let found = [

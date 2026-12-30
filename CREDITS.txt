@@ -1,0 +1,7 @@
+# Credits
+
+Sounds of this game that are other people's recordings, each cut from the
+original and converted to one channel. The game's own code, art and sounds are
+not listed here.
+
+assets/birds.wav: "Common blackbird 19" by Joseph Sardin (BigSoundBank), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/. https://bigsoundbank.com/common-blackbird-19-s3492.html

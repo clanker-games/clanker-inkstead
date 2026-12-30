@@ -12,12 +12,17 @@ use inkstead::town::Town;
 use inkstead::view::green_edge;
 use inkstead::{Tuning, World};
 
+/// A river, and no hills in the way.
+fn wet() -> Tuning {
+    Tuning { hills: false, ..Tuning::default() }
+}
+
 fn town(seed: u64) -> Town {
-    Town::hamlet(&mut Rng::new(seed), &Tuning::default())
+    Town::hamlet(&mut Rng::new(seed), &wet())
 }
 
 fn planned(town: &Town, size: RoadSize, from: Vec2, to: Vec2) -> Plan {
-    let width = Tuning::default().road(size).width;
+    let width = wet().road(size).width;
     town.over(roads::plan(&town.roads, size, width, from, to))
 }
 
@@ -105,7 +110,7 @@ fn a_bridge_has_walls_wherever_its_road_is_over_the_water() {
         for size in RoadSize::ALL {
             for aside in [-300.0, -120.0, 0.0, 120.0, 300.0] {
                 let curve = Curve { from: at - out * 420.0, bend: at + side * aside, to: at + out * 420.0 };
-                let width = Tuning::default().road(size).width;
+                let width = wet().road(size).width;
                 let plan = base.over(roads::plan_along(&base.roads, size, width, curve));
                 if plan.refusal.is_some() {
                     continue;
@@ -141,7 +146,7 @@ fn a_bridge_has_walls_wherever_its_road_is_over_the_water() {
 fn a_wall_shuts_no_road_and_no_door() {
     let mut met = 0;
     for seed in 0..20 {
-        let tuning = Tuning { house_every: 0.05, needs: false, ..Tuning::default() };
+        let tuning = Tuning { house_every: 0.05, needs: false, ..wet() };
         let mut rng = Rng::new(seed);
         let mut town = Town::hamlet(&mut rng, &tuning);
         let (at, out) = nearest(&town.river);
@@ -219,7 +224,7 @@ fn two_bridges_from_one_place_do_not_run_into_one_another() {
 fn a_bridge_serves_the_far_bank_which_empties_without_it() {
     let mut tried = 0;
     for seed in 0..8 {
-        let tuning = Tuning { house_every: 0.1, ..Tuning::default() };
+        let tuning = Tuning { house_every: 0.1, ..wet() };
         let mut rng = Rng::new(seed);
         let mut town = Town::hamlet(&mut rng, &tuning);
         let mut events = Vec::new();
@@ -266,7 +271,7 @@ fn a_bridge_serves_the_far_bank_which_empties_without_it() {
 /// A bridge has its sides, and a road that crosses nothing has none.
 #[test]
 fn a_bridge_is_drawn_where_a_road_goes_over() {
-    let mut world = World::new(5, Tuning::default());
+    let mut world = World::new(5, wet());
     let sides = |world: &World| {
         let mut list = DrawList::new();
         world.draw(&mut list);
@@ -291,7 +296,7 @@ fn a_bridge_is_drawn_where_a_road_goes_over() {
 /// the road before it.
 #[test]
 fn no_building_is_placed_behind_a_wall() {
-    let tuning = Tuning::default();
+    let tuning = wet();
     let (mut shut, mut fit) = (0, 0);
     for seed in 0..12 {
         let mut town = town(seed);
@@ -328,7 +333,7 @@ fn no_building_is_placed_behind_a_wall() {
 fn a_curved_road_is_not_given_an_end_in_the_river() {
     let mut told = 0;
     for seed in 0..30 {
-        let mut world = World::new(seed, Tuning::default());
+        let mut world = World::new(seed, wet());
         let (at, out) = nearest(&world.town.river);
         let first = planned(&world.town, RoadSize::Lane, at - out * 330.0, at + out * 330.0);
         if first.refusal.is_some() {

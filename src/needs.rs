@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::Tuning;
 use crate::curve::Line;
+use crate::fields::ways_to_mills;
+use crate::site::Site;
 use crate::ground::grown;
 use crate::homes::Kind;
 use crate::roads::Road;
@@ -26,10 +28,13 @@ pub enum Need {
     Bread,
     Work,
     Chapel,
+    /// A place that makes the street a better one to live in: by one there is room for a
+    /// family more in a house, and by three kinds for two.
+    Comfort,
 }
 
 impl Need {
-    pub const ALL: [Need; 4] = [Need::Water, Need::Bread, Need::Work, Need::Chapel];
+    pub const ALL: [Need; 5] = [Need::Water, Need::Bread, Need::Work, Need::Chapel, Need::Comfort];
 }
 
 /// Which of the needs a house has met.
@@ -39,6 +44,7 @@ pub struct Met {
     pub bread: bool,
     pub work: bool,
     pub chapel: bool,
+    pub comfort: bool,
 }
 
 impl Need {
@@ -48,6 +54,7 @@ impl Need {
             Need::Bread => "bread",
             Need::Work => "work",
             Need::Chapel => "a chapel",
+            Need::Comfort => "comfort",
         }
     }
 }
@@ -59,6 +66,7 @@ impl Met {
             Need::Bread => self.bread,
             Need::Work => self.work,
             Need::Chapel => self.chapel,
+            Need::Comfort => self.comfort,
         }
     }
 
@@ -68,6 +76,7 @@ impl Met {
             Need::Bread => self.bread = true,
             Need::Work => self.work = true,
             Need::Chapel => self.chapel = true,
+            Need::Comfort => self.comfort = true,
         }
     }
 
@@ -124,7 +133,7 @@ impl Wants {
             Need::Water => true,
             Need::Bread => self.bread,
             Need::Work => self.work,
-            Need::Chapel => false,
+            Need::Chapel | Need::Comfort => false,
         }
     }
 }
@@ -138,15 +147,36 @@ pub enum Building {
     Market,
     Chapel,
     Guildhall,
+    /// It stands at the river, and turns with it.
+    Watermill,
+    /// It stands at the river too.
+    Fishery,
+    Smithy,
+    /// It is cut into the foot of a hill.
+    Quarry,
+    Inn,
+    Square,
+    Garden,
+    Orchard,
+    Cross,
 }
 
 impl Building {
-    pub const ALL: [Building; 5] = [
+    pub const ALL: [Building; 14] = [
         Building::Well,
         Building::Mill,
         Building::Market,
         Building::Chapel,
         Building::Guildhall,
+        Building::Watermill,
+        Building::Fishery,
+        Building::Smithy,
+        Building::Quarry,
+        Building::Inn,
+        Building::Square,
+        Building::Garden,
+        Building::Orchard,
+        Building::Cross,
     ];
 
     pub fn kind(self) -> Kind {
@@ -156,6 +186,34 @@ impl Building {
             Building::Market => Kind::Market,
             Building::Chapel => Kind::Chapel,
             Building::Guildhall => Kind::Guildhall,
+            Building::Watermill => Kind::Watermill,
+            Building::Fishery => Kind::Fishery,
+            Building::Smithy => Kind::Smithy,
+            Building::Quarry => Kind::Quarry,
+            Building::Inn => Kind::Inn,
+            Building::Square => Kind::Square,
+            Building::Garden => Kind::Garden,
+            Building::Orchard => Kind::Orchard,
+            Building::Cross => Kind::Cross,
+        }
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Building::Well => "Well",
+            Building::Mill => "Windmill",
+            Building::Market => "Market",
+            Building::Chapel => "Chapel",
+            Building::Guildhall => "Guildhall",
+            Building::Watermill => "Watermill",
+            Building::Fishery => "Fishery",
+            Building::Smithy => "Smithy",
+            Building::Quarry => "Quarry",
+            Building::Inn => "Inn",
+            Building::Square => "Square",
+            Building::Garden => "Garden",
+            Building::Orchard => "Orchard",
+            Building::Cross => "Stone cross",
         }
     }
 
@@ -166,11 +224,22 @@ impl Building {
     pub fn gives(self) -> Need {
         match self {
             Building::Well => Need::Water,
-            Building::Mill => Need::Bread,
-            Building::Market | Building::Guildhall => Need::Work,
+            Building::Mill | Building::Watermill | Building::Fishery => Need::Bread,
+            Building::Market | Building::Guildhall | Building::Smithy | Building::Quarry => Need::Work,
             Building::Chapel => Need::Chapel,
+            Building::Inn | Building::Square | Building::Garden | Building::Orchard | Building::Cross => Need::Comfort,
         }
     }
+
+    /// Whether it grinds what the fields give.
+    pub fn is_mill(self) -> bool {
+        matches!(self, Building::Mill | Building::Watermill)
+    }
+}
+
+/// How many families more a house has room for by the kinds of comfort in its reach.
+pub fn better(comforts: u32) -> u32 {
+    u32::from(comforts > 0) + u32::from(comforts > 2)
 }
 
 /// The numbers of a building that the player places.
@@ -178,6 +247,9 @@ impl Building {
 #[serde(deny_unknown_fields)]
 pub struct ServiceTuning {
     pub serves: u32,
+    /// Of a mill, how many of those it feeds by itself, with no field.
+    #[serde(default)]
+    pub own: u32,
     pub reach: f32,
     /// The families the town has for the first, and more for each after it.
     pub first: u32,
@@ -200,9 +272,10 @@ pub struct Walks<'a> {
     long: Vec<f32>,
     /// What a unit of each costs to walk.
     pace: Vec<f32>,
-    /// The joints at the two ends of each, and what goes from each joint.
+    /// The joints at the two ends of each, and what goes from each joint: the
+    /// joint it comes to, what it costs and which road it is.
     ends: Vec<[usize; 2]>,
-    from: Vec<Vec<(usize, f32)>>,
+    from: Vec<Vec<(usize, f32, usize)>>,
 }
 
 impl<'a> Walks<'a> {
@@ -219,8 +292,8 @@ impl<'a> Walks<'a> {
         let pace: Vec<f32> = roads.iter().map(|road| tuning.road(road.size).pace).collect();
         let mut from = vec![Vec::new(); joints.len()];
         for (k, &[a, b]) in ends.iter().enumerate() {
-            from[a].push((b, long[k] * pace[k]));
-            from[b].push((a, long[k] * pace[k]));
+            from[a].push((b, long[k] * pace[k], k));
+            from[b].push((a, long[k] * pace[k], k));
         }
         Walks {
             roads,
@@ -233,6 +306,19 @@ impl<'a> Walks<'a> {
             ends,
             from,
         }
+    }
+
+    /// The place on a road that is nearest a gate on it.
+    pub fn gate(&self, at: Vec2) -> Option<Door> {
+        (0..self.roads.len())
+            .filter(|&k| self.bounds[k].contains(at))
+            .map(|k| {
+                let (on, along) = self.lines[k].nearest(at);
+                (on.distance(at) - self.roads[k].width / 2.0, Door { road: k, along })
+            })
+            .filter(|(off, _)| *off < 5.0)
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, door)| door)
     }
 
     /// Where the door of a house is on the road before it, if there is one.
@@ -267,7 +353,7 @@ impl<'a> Walks<'a> {
             if cost > far[joint] {
                 continue;
             }
-            for &(other, more) in &self.from[joint] {
+            for &(other, more, _) in &self.from[joint] {
                 let cost = cost + more;
                 if cost <= reach && cost < far[other] {
                     far[other] = cost;
@@ -287,6 +373,69 @@ impl<'a> Walks<'a> {
         } else {
             ends
         }
+    }
+
+    /// The quickest way from one door to another within `reach`: the places it goes
+    /// through, each with half the width of the road there.
+    pub fn way(&self, from: Door, to: Door, reach: f32) -> Option<Vec<(Vec2, f32)>> {
+        let far = self.far(from, reach);
+        let whole = self.between(from, &far, to);
+        if whole > reach {
+            return None;
+        }
+        let near = |a: f32, b: f32| (a - b).abs() <= 0.01 + b * 1e-5;
+        if from.road == to.road && near((from.along - to.along).abs() * self.pace[to.road], whole) {
+            return Some(self.stretch(from.road, from.along, to.along));
+        }
+        // Back from its end, joint by joint, each by the road it was come to by.
+        let ([a, b], pace) = (self.ends[to.road], self.pace[to.road]);
+        let mut parts = Vec::new();
+        let mut joint = if near(far[a] + to.along * pace, whole) {
+            parts.push((to.road, 0.0, to.along));
+            a
+        } else {
+            parts.push((to.road, self.long[to.road], to.along));
+            b
+        };
+        let first = |joint: usize| {
+            let ([a, b], long) = (self.ends[from.road], self.long[from.road]);
+            let pace = self.pace[from.road];
+            [(a, 0.0, from.along), (b, long, long - from.along)]
+                .into_iter()
+                .find(|&(end, _, far_to)| end == joint && near(far_to * pace, far[joint]))
+        };
+        loop {
+            if let Some((_, end, _)) = first(joint) {
+                parts.push((from.road, from.along, end));
+                break;
+            }
+            let back = |&&(other, more, _): &&(usize, f32, usize)| far[other] < far[joint] && near(far[other] + more, far[joint]);
+            let &(other, _, road) = self.from[joint].iter().find(back)?;
+            let long = self.long[road];
+            let ends = if self.ends[road][0] == other { (0.0, long) } else { (long, 0.0) };
+            parts.push((road, ends.0, ends.1));
+            joint = other;
+        }
+        Some(parts.into_iter().rev().flat_map(|(road, low, high)| self.stretch(road, low, high)).collect())
+    }
+
+    /// The places of a road from one place along it to another, either way.
+    fn stretch(&self, road: usize, from: f32, to: f32) -> Vec<(Vec2, f32)> {
+        let (line, half) = (&self.lines[road], self.roads[road].width / 2.0);
+        let (low, high) = (from.min(to), from.max(to));
+        let mut places = vec![line.at(low).0];
+        let mut along = 0.0;
+        for (a, b) in line.steps() {
+            along += a.distance(b);
+            if along > low + 1.0 && along < high - 1.0 {
+                places.push(b);
+            }
+        }
+        places.push(line.at(high).0);
+        if to < from {
+            places.reverse();
+        }
+        places.into_iter().map(|at| (at, half)).collect()
     }
 
     /// The stretches of road within `reach` of a door, each as the places along it.
@@ -330,7 +479,7 @@ impl<'a> Walks<'a> {
 pub struct Supply {
     pub met: Vec<Met>,
     /// Of each house and each need, the building it is met by.
-    pub by: Vec<[Option<usize>; 4]>,
+    pub by: Vec<[Option<usize>; 5]>,
     /// The families each building could still take, by its place among the houses.
     pub left: Vec<u32>,
 }
@@ -339,25 +488,32 @@ pub struct Supply {
 /// slow, and `deal` shares out by it, which is not.
 pub struct Reach {
     /// Of each need, the way as bits that sort as it does, the house and the building.
-    pairs: [Vec<(u32, usize, usize)>; 4],
-    serves: Vec<u32>,
-    rooms: Vec<u32>,
+    pairs: [Vec<(u32, usize, usize)>; 5],
+    /// The families each building can serve: a mill as many as it has grain for.
+    pub serves: Vec<u32>,
+    /// The families each house has room for, by the comforts in its reach too, and how
+    /// many kinds of those there are.
+    pub rooms: Vec<u32>,
+    pub comforts: Vec<u32>,
     /// Those with a garden that feeds them.
     fed: Vec<bool>,
     wants: Wants,
 }
 
 impl Reach {
-    pub fn of(houses: &[House], walks: &Walks, wants: Wants, tuning: &Tuning) -> Reach {
+    /// Of a town, were `houses` what stands in it.
+    pub fn of(town: &Town, houses: &[House], walks: &Walks, tuning: &Tuning) -> Reach {
         let doors: Vec<Option<Door>> = houses.iter().map(|house| walks.door(house)).collect();
         let service = |k: usize| Building::of(houses[k].kind).filter(|_| houses[k].age == GROWING);
-        let mut pairs: [Vec<(u32, usize, usize)>; 4] = Default::default();
+        let mut pairs: [Vec<(u32, usize, usize)>; 5] = Default::default();
+        let mut kinds = vec![0_u32; houses.len()];
+        let mut mills = Vec::new();
         for (k, door) in doors.iter().enumerate() {
             let (Some(building), Some(door)) = (service(k), *door) else {
                 continue;
             };
             let reach = tuning.building(building).reach;
-            let far = walks.far(door, reach);
+            let far = walks.far(door, if building.is_mill() { reach.max(tuning.field.reach) } else { reach });
             for (other, to) in doors.iter().enumerate() {
                 if houses[other].kind.room() > 0
                     && let Some(to) = *to
@@ -365,21 +521,48 @@ impl Reach {
                     let cost = walks.between(door, &far, to);
                     if cost <= reach {
                         pairs[building.gives() as usize].push((cost.to_bits(), other, k));
+                        if building.gives() == Need::Comfort {
+                            kinds[other] |= 1 << building as u32;
+                        }
                     }
                 }
+            }
+            if building.is_mill() {
+                mills.push((k, far, door));
             }
         }
         for pairs in &mut pairs {
             pairs.sort_unstable();
         }
+        let mut serves: Vec<u32> = (0..houses.len())
+            .map(|k| service(k).map_or(0, |building| tuning.building(building).serves))
+            .collect();
+        // What each mill has room for, and then what the fields bring it, the nearest first.
+        for (k, ..) in &mills {
+            let house = &houses[*k];
+            let most = town.mill_most(house, tuning);
+            let own = Building::of(house.kind).map_or(0, |building| tuning.building(building).own);
+            serves[*k] = own.min(most);
+        }
+        let mut grain: Vec<u32> = town.fields.iter().map(|field| field.grain(tuning)).collect();
+        for (_, field, mill) in ways_to_mills(&town.fields, walks, &mills, tuning.field.reach) {
+            let more = grain[field].min(town.mill_most(&houses[mill], tuning) - serves[mill]);
+            serves[mill] += more;
+            grain[field] -= more;
+        }
+        let comforts: Vec<u32> = kinds.iter().map(|kinds| kinds.count_ones()).collect();
         Reach {
             pairs,
-            serves: (0..houses.len())
-                .map(|k| service(k).map_or(0, |building| tuning.building(building).serves))
+            serves,
+            rooms: (houses.iter().zip(&comforts))
+                .map(|(house, &comforts)| match house.kind.room() {
+                    0 => 0,
+                    room => room + better(comforts),
+                })
                 .collect(),
-            rooms: houses.iter().map(|house| house.kind.room()).collect(),
+            comforts,
             fed: houses.iter().map(|house| house.kind.has_garden()).collect(),
-            wants,
+            wants: town.rank.wants(),
         }
     }
 
@@ -387,7 +570,7 @@ impl Reach {
     /// family must have, and a chapel is for all who come to it.
     fn takes(&self, need: Need, families: u32) -> u32 {
         match need {
-            Need::Chapel => 0,
+            Need::Chapel | Need::Comfort => 0,
             _ => families.max(u32::from(self.wants.has(need))),
         }
     }
@@ -397,7 +580,7 @@ impl Reach {
     pub fn deal(&self, families: &[u32]) -> Supply {
         let mut supply = Supply {
             met: vec![Met::default(); families.len()],
-            by: vec![[None; 4]; families.len()],
+            by: vec![[None; 5]; families.len()],
             left: self.serves.clone(),
         };
         for (met, _) in supply.met.iter_mut().zip(&self.fed).filter(|(_, fed)| **fed) {
@@ -464,7 +647,7 @@ pub fn supply(town: &Town, tuning: &Tuning) -> Supply {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Count {
     pub families: u32,
-    pub met: [u32; 4],
+    pub met: [u32; 5],
 }
 
 impl Town {
@@ -477,6 +660,23 @@ impl Town {
             }
         }
         count
+    }
+
+    /// The most families a mill can feed: a windmill more of them by the hills, where
+    /// there is wind.
+    pub fn mill_most(&self, mill: &House, tuning: &Tuning) -> u32 {
+        match mill.kind {
+            Kind::Windmill if self.hills.off(mill.at) < tuning.windy_reach => tuning.mill.serves + tuning.windy,
+            Kind::Windmill => tuning.mill.serves,
+            _ => tuning.watermill.serves,
+        }
+    }
+
+    /// The families a mill in hand would feed.
+    pub fn brings(&self, site: &Site, tuning: &Tuning) -> u32 {
+        let mut houses = self.houses.clone();
+        houses.push(House { age: GROWING, ..site.house.clone() });
+        self.reach(&houses, tuning).serves.last().copied().unwrap_or(0)
     }
 
     pub fn placed(&self, building: Building) -> usize {
@@ -494,7 +694,7 @@ impl Town {
     }
 
     pub fn reach(&self, houses: &[House], tuning: &Tuning) -> Reach {
-        Reach::of(houses, &Walks::new(&self.roads, tuning), self.rank.wants(), tuning)
+        Reach::of(self, houses, &Walks::new(&self.roads, tuning), tuning)
     }
 
     /// The one thing worth hearing now, and whether it is urgent: what drives families
@@ -504,8 +704,10 @@ impl Town {
         let none = |building: Building| self.placed(building) == 0;
         // Nothing is said of what a building does that is just being built.
         let begun = |building: Building| {
-            self.houses.iter().any(|house| house.kind == building.kind() && house.age < GROWING)
+            let gives = |house: &House| Building::of(house.kind).is_some_and(|of| of.gives() == building.gives());
+            self.houses.iter().any(|house| gives(house) && house.age < GROWING)
         };
+        let nobody = |need: Need| !Building::ALL.into_iter().any(|building| building.gives() == need && !none(building));
         let wants = self.rank.wants();
         let homes = || self.houses.iter().filter(|house| house.kind.room() > 0 && house.age == GROWING);
         let without = |need: Need| homes().filter(|house| !house.met.has(need)).count();
@@ -530,10 +732,13 @@ impl Town {
         }
         let unfed = without(Need::Bread);
         if wants.bread && unfed > 0 && !begun(Building::Mill) {
+            if self.hungry > 0 {
+                return warn(houses(unfed, "no bread: lay out a field for the mills"));
+            }
             return warn(houses(unfed, "no bread, and will empty"));
         }
         let idle = without(Need::Work);
-        if wants.work && idle > 0 && !begun(Building::Market) && !begun(Building::Guildhall) {
+        if wants.work && idle > 0 && !begun(Building::Market) {
             return warn(houses(idle, "no work, and will empty"));
         }
         if self.news > 0 {
@@ -543,17 +748,17 @@ impl Town {
                 Rank::Town => return say("The village is a town: a house with no work will empty"),
             }
         }
-        if none(Building::Mill) {
-            return say("With bread, two families live in a house: build a mill");
+        if nobody(Need::Bread) {
+            return say("With bread, two families live in a house: build a windmill");
         }
-        if none(Building::Market) {
+        if nobody(Need::Work) {
             return say("With work, houses fill and grow taller: build a market");
         }
         // Houses that have too little, or no room for more by it.
         let held = |need: Need| homes().filter(|house| house.held == Some(need)).count();
         // Not one the town is too small for.
         let one = |building: Building| match (building, self.may(building, tuning)) {
-            (Building::Mill, true) => "another mill",
+            (Building::Mill, true) => "another windmill",
             (Building::Mill, false) => "a quicker road to a mill",
             (_, true) => "another market",
             (_, false) => "a quicker road to a market",
@@ -561,6 +766,9 @@ impl Town {
         for (need, building) in [(Need::Bread, Building::Mill), (Need::Work, Building::Market)] {
             let short = without(need) + held(need);
             if short > 2 && !begun(building) {
+                if need == Need::Bread && self.hungry > 0 {
+                    return say(&format!("{short} houses want more bread: lay out a field for the mills"));
+                }
                 if need == Need::Work && none(Building::Guildhall) && self.may(Building::Guildhall, tuning) {
                     return say(&format!("{short} houses want more work: the town has earned a guildhall"));
                 }
@@ -585,6 +793,7 @@ impl Town {
         match self.barren {
             _ if !self.full => None,
             Some(Need::Water) => say("Free ground wants a well with water to spare"),
+            Some(Need::Bread) if self.hungry > 0 => say("Free ground wants bread to spare: lay out a field for the mills"),
             Some(Need::Bread) => say(&format!("Free ground wants bread to spare: {}", one(Building::Mill))),
             Some(_) => say(&format!("Free ground wants work to spare: {}", one(Building::Market))),
             None => None,

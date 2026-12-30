@@ -2,17 +2,35 @@
 //! through scripts of input, as a player would.
 
 use engine::prelude::*;
-use inkstead::build::Tool;
+use inkstead::build::{Tab, Tool};
 use inkstead::needs::Building;
 use inkstead::roads::{Refusal, RoadSize};
 use inkstead::homes::Kind;
 use inkstead::site::Unfit;
 use inkstead::town::{GROWING, House};
-use inkstead::{CANVAS, Event, World, ledger, menu};
+use inkstead::{CANVAS, Event, PACES, World, ledger, menu};
 
 use crate::roads::flat;
 
+/// What takes a tool, as a player would: its tab, and the key of its card.
+fn taking(tool: Tool) -> String {
+    let Some((tab, place)) = tool.place() else {
+        return "remove".to_string();
+    };
+    let turns = Tab::ALL.iter().position(|&other| other == tab).expect("a tab");
+    format!("{}card_{}", "next_tab wait ".repeat(turns), place + 1)
+}
+
+/// A script in which a tool is taken by its name, `well` or `high_street`.
 fn play(script: &str) -> (World, Vec<Event>) {
+    let named = |word: &str| {
+        Tool::all().find(|tool| tool.title().to_lowercase().replace([' ', '\''], "_") == word).map(taking)
+    };
+    let words = script.split_whitespace().map(|word| {
+        let (name, rest) = word.split_once(':').map_or((word, String::new()), |(name, rest)| (name, format!(":{rest}")));
+        named(name).map_or(word.to_string(), |keys| keys + &rest)
+    });
+    let script = &words.collect::<Vec<_>>().join(" ");
     let script = Script::parse_for::<World>(script).unwrap_or_else(|error| panic!("{script}: {error:?}"));
     let run = Run::<World>::new(1, flat(), script);
     let mut runner = run.runner();
@@ -31,8 +49,8 @@ fn at(x: f32, y: f32) -> String {
     format!("{x},{y}")
 }
 
-fn on_card(place: usize) -> String {
-    let middle = menu::card(place).center();
+fn on_card(tool: Tool) -> String {
+    let middle = menu::card_of(tool).center();
     format!("{},{}", middle.x as i32, middle.y as i32)
 }
 
@@ -60,27 +78,32 @@ fn the_ground_under_a_pixel_is_drawn_at_that_pixel() {
 
 #[test]
 fn a_card_and_its_key_take_a_tool_and_put_it_away() {
-    for (place, tool) in Tool::ALL.into_iter().enumerate() {
-        let click = format!("mouse_left@{}:3", on_card(place));
-        assert_eq!(play(&click).0.build.tool, Some(tool));
-        assert_eq!(play(&format!("{click} wait:2 {click}")).0.build.tool, None);
-        let key = tool.act().1.trim_matches(['{', '}']).to_string();
-        assert_eq!(play(&format!("{key}:5")).0.build.tool, Some(tool));
-        assert_eq!(play(&format!("{key} wait {key}")).0.build.tool, None);
-        assert_eq!(play(&format!("{click} wait:2 mouse_right:2")).0.build.tool, None);
+    for tool in Tool::all() {
+        let ear = tool.place().map_or(String::new(), |(tab, _)| {
+            let middle = menu::ear(tab).center();
+            format!("mouse_left@{},{}:3 wait:2 ", middle.x as i32, middle.y as i32)
+        });
+        let click = format!("mouse_left@{}:3", on_card(tool));
+        assert_eq!(play(&format!("{ear}{click}")).0.build.tool, Some(tool));
+        assert_eq!(play(&format!("{ear}{click} wait:2 {click}")).0.build.tool, None);
+        let keys = taking(tool);
+        assert_eq!(play(&format!("{keys}:5")).0.build.tool, Some(tool));
+        let last = keys.split(' ').next_back().expect("a key");
+        assert_eq!(play(&format!("{keys} wait {last}")).0.build.tool, None);
+        assert_eq!(play(&format!("{ear}{click} wait:2 mouse_right:2")).0.build.tool, None);
     }
     // From one card to another, and the panel between them is not the ground.
-    let two = format!("mouse_left@{} wait mouse_left@{}", on_card(0), on_card(2));
+    let two = format!("mouse_left@{} wait mouse_left@{}", on_card(Tool::Road(RoadSize::Path)), on_card(Tool::Road(RoadSize::Street)));
     assert_eq!(play(&two).0.build.tool, Some(Tool::Road(RoadSize::Street)));
 }
 
 #[test]
 fn a_drag_lays_a_road_of_the_size_taken() {
-    let (from, to) = (at(-300.0, 260.0), at(-300.0, -600.0));
-    for (place, size) in RoadSize::ALL.into_iter().enumerate() {
+    let (from, to) = (at(-300.0, 220.0), at(-300.0, -600.0));
+    for size in RoadSize::ALL {
         let script = format!(
             "mouse_left@{} wait mouse_left@{from}:3 mouse_left@320,100:3 mouse_left@{to}:3 wait@{to}:2",
-            on_card(place),
+            on_card(Tool::Road(size)),
         );
         let (world, events) = play(&script);
         assert_eq!(laid(&events), [size], "{events:?}");
@@ -111,7 +134,7 @@ fn clicks_lay_a_road_with_corners() {
 
 #[test]
 fn nothing_is_laid_with_no_tool_or_from_the_menu_or_let_go_on_it() {
-    let (from, to, card) = (at(-200.0, -450.0), at(300.0, -750.0), on_card(1));
+    let (from, to, card) = (at(-200.0, -450.0), at(300.0, -750.0), on_card(Tool::Road(RoadSize::Lane)));
     let (_, events) = play(&format!("lane wait mouse_left@{from}:3 mouse_left@{to}:3 wait@{to}"));
     assert_eq!(laid(&events).len(), 1, "there it could be laid: {events:?}");
     for script in [
@@ -151,7 +174,7 @@ fn a_click_removes_a_road_and_the_houses_only_it_had() {
 /// the canvas, and blurred, with no error.
 #[test]
 fn the_menu_is_drawn_at_the_size_of_the_window() {
-    let (from, to) = (at(-300.0, 260.0), at(-300.0, -600.0));
+    let (from, to) = (at(-300.0, 220.0), at(-300.0, -600.0));
     for script in ["wait:2", "remove:2", &format!("lane wait mouse_left@{from}:3 mouse_left@{to}:3")] {
         let (world, _) = play(script);
         let mut list = DrawList::new();
@@ -164,7 +187,7 @@ fn the_menu_is_drawn_at_the_size_of_the_window() {
 /// The view moved under a pointer that was still, and the road was taken for a click.
 #[test]
 fn a_road_drawn_by_moving_the_view_is_laid_as_the_button_is_let_go() {
-    let from = at(-300.0, 260.0);
+    let from = at(-300.0, 220.0);
     let script = format!("lane wait@{from} mouse_left@{from}:3 mouse_left+up@{from}:40 mouse_left@{from}:3 wait@{from}:3");
     let (world, events) = play(&script);
     assert_eq!(laid(&events).len(), 1, "{events:?}");
@@ -177,7 +200,7 @@ fn a_road_drawn_by_moving_the_view_is_laid_as_the_button_is_let_go() {
 /// As after the engine's own menu, which has the button let go somewhere else.
 #[test]
 fn a_road_ends_where_it_was_last_shown() {
-    let (from, to, away) = (at(-300.0, 260.0), at(-300.0, -600.0), at(500.0, 100.0));
+    let (from, to, away) = (at(-300.0, 220.0), at(-300.0, -600.0), at(500.0, 100.0));
     let script = format!("lane wait@{from} mouse_left@{from}:2 mouse_left@{to}:8 wait@{away}:2");
     let (world, events) = play(&script);
     assert_eq!(laid(&events).len(), 1, "{events:?}");
@@ -188,7 +211,7 @@ fn a_road_ends_where_it_was_last_shown() {
 
 #[test]
 fn a_refusal_is_told_and_then_gone() {
-    let from = at(-300.0, 260.0);
+    let from = at(-300.0, 220.0);
     let twice = format!("lane wait@{from} mouse_left@{from}:3 wait@{from}:5 mouse_left@{from}:3 wait@{from}:3");
     let slips = |world: &World| {
         let mut list = DrawList::new();
@@ -216,7 +239,7 @@ fn on_curve() -> String {
 /// The ends as a straight road is drawn, and then the mouse bends it and a click lays it.
 #[test]
 fn a_curved_road_is_drawn_then_bent_then_laid() {
-    let (from, to, aside) = (at(-300.0, 260.0), at(-300.0, -600.0), at(-150.0, -600.0));
+    let (from, to, aside) = (at(-300.0, 220.0), at(-300.0, -600.0), at(-150.0, -600.0));
     let begun = format!("lane wait mouse_left@{}:2 wait:2", on_curve());
     let drag = format!("mouse_left@{from}:3 mouse_left@320,100:3 mouse_left@{to}:3 wait@{to}:3");
     let clicks = format!("mouse_left@{from}:2 wait@{to}:3 mouse_left@{to}:2 wait@{to}:3");
@@ -381,7 +404,7 @@ fn a_click_on_what_is_told_does_nothing_to_the_town() {
 #[test]
 fn what_will_go_is_named() {
     let house = |kind: Kind| House::new(1, kind, Vec2::ZERO);
-    let told = |kinds: &[Kind]| ledger::will_go(kinds.iter().map(|&kind| house(kind)).collect::<Vec<_>>().iter());
+    let told = |kinds: &[Kind]| ledger::will_go(kinds.iter().map(|&kind| house(kind)).collect::<Vec<_>>().iter(), 0);
     assert_eq!(told(&[]), None);
     assert_eq!(told(&[Kind::Cottage]).as_deref(), Some("a house will go"));
     assert_eq!(told(&[Kind::Well]).as_deref(), Some("a well will go"));
@@ -415,4 +438,27 @@ fn what_is_under_the_pointer_is_told() {
         let words = ledger::about(house, &world);
         assert!(!words.is_empty() && words_width(&words, 11.0) < 300.0, "{words}");
     }
+}
+
+#[test]
+fn time_stops_and_goes_faster() {
+    let wind = |script: &str| play(script).0.town.wind;
+    let as_it_is = wind("wait:60");
+    assert_eq!(wind("wait:10 pause wait:49"), wind("wait:11"));
+    assert!((wind("faster wait:59") - (2.0 * as_it_is - 0.011)).abs() < 1e-3);
+    // Round to the first again, past the fastest, and on from a stop.
+    assert_eq!(play("faster wait faster wait faster").0.pace_now(), 1);
+    assert_eq!(play("pause wait faster").0.pace_now(), 1);
+    assert_eq!(play("faster wait pause wait pause").0.pace_now(), 2);
+    for pace in 0..PACES.len() {
+        let middle = menu::pace_card(pace).center();
+        let (world, _) = play(&format!("mouse_left@{},{}:2 wait:2", middle.x as i32, middle.y as i32));
+        assert_eq!(world.pace_now(), pace);
+    }
+    // What is built while it stands is seen, and nobody comes yet.
+    let spot = at(-40.0, 95.0);
+    let (world, events) = play(&format!("pause wait well wait@{spot}:2 mouse_left@{spot}:2 wait@{spot}:200"));
+    let well = world.town.houses.iter().find(|house| house.kind == Kind::Well).expect("placed");
+    assert_eq!(well.age, GROWING);
+    assert!(!events.iter().any(|event| matches!(event, Event::HouseBegun { .. } | Event::FamilyCame { .. })));
 }

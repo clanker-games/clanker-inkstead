@@ -5,8 +5,12 @@
 mod build;
 mod curves;
 mod dependencies;
+mod folk;
 mod homes;
+mod land;
+mod life;
 mod needs;
+mod people;
 mod river;
 mod roads;
 mod world;

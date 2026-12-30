@@ -40,6 +40,9 @@ impl Part {
     }
 }
 
+/// The hub of a watermill's wheel, which is over the river behind it.
+const WHEEL: Vec3 = vec3(30.0, -150.0, 48.0);
+
 /// The shape of a name, if there is one.
 pub fn shape(name: &str) -> Option<&'static crate::shapes::Shape> {
     let place = SHAPES.binary_search_by(|shape| shape.name.cmp(name)).ok()?;
@@ -67,6 +70,15 @@ pub fn parts(kind: Kind, id: u32) -> Vec<Part> {
         Kind::Guildhall => whole("guildhall"),
         Kind::Well => whole("well"),
         Kind::Market => whole("market"),
+        Kind::Watermill => vec![put("watermill", Vec3::ZERO), put("waterwheel", WHEEL)],
+        Kind::Fishery => whole("fishery"),
+        Kind::Smithy => whole("smithy"),
+        Kind::Quarry => whole("quarry"),
+        Kind::Inn => whole("inn"),
+        Kind::Square => whole("square"),
+        Kind::Garden => whole("garden"),
+        Kind::Orchard => whole("orchard"),
+        Kind::Cross => whole("cross"),
     }
 }
 
@@ -460,6 +472,9 @@ pub fn draw_houses(houses: &[House], wind: f32, d: &mut DrawList) {
             };
             let at = foot + stands.apply(part.at) * size;
             let mut turn = stands * part.turn;
+            if part.shape == "waterwheel" {
+                turn = turn * Turn3::about(vec3(0.0, 1.0, 0.0), wind * 2.0 + chance(house.id, 3) * PI);
+            }
             if part.shape == "sails" {
                 let round = wind + chance(house.id, 3) * PI;
                 turn = turn * Turn3::about(vec3(0.0, 1.0, 0.0), round);

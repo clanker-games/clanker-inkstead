@@ -1,0 +1,2277 @@
+# A building, its front to +y.
+# Written by `cargo run -q --example meshes`.
+
+solid smithy_stone
+corner a -106 -88 0
+corner b 104 -88 0
+corner c 101.9 -88 103
+corner d -108.1 -88 105.1
+corner e -106 34 0
+corner f -108.1 34 105.1
+corner g -36 34 0
+corner h -38.1 34 104.4
+corner i -36 -79 0
+corner j -38.1 -79 104.4
+corner k 95 -79 0
+corner l 92.9 -79 103.1
+corner m 95 34 0
+corner n 92.9 34 103.1
+corner o 104 34 0
+corner p 101.9 34 103
+corner q -106 -79 0
+corner r -22 -38 0
+corner s 34 -38 0
+corner t 33.3 -38 33.9
+corner u -22.7 -38 34.1
+corner v 34 6 0
+corner w 33.3 6 33.9
+corner x -22 6 0
+corner y -22.7 6 34.1
+corner z 8.3 -43 165.1
+corner ba -1.6 -43 165.2
+corner bb -4.3 -43 165.2
+corner bc 27.7 -43 165.3
+corner bd 27.3 -27 183.4
+corner be -22.3 -43 165.8
+corner bf -22.7 -27 183.6
+corner bg -4.2 -7 160.7
+corner bh -20 -7 160.9
+corner bi -22.2 -7 161
+corner bj -22.6 -26.2 182.7
+corner bk 27.8 -7 161.1
+corner bl 27.4 -24.2 180.3
+corner bm 8.5 -7 160.9
+corner bn -21.1 -43 104.2
+corner bo 28.9 -43 103.7
+corner bp 26 -43 247.7
+corner bq -24 -43 248.2
+corner br 28.9 -7 103.7
+corner bs 26 -7 247.7
+corner bt -21.1 -7 104.2
+corner bu -24 -7 248.2
+triangle a b c s nudge -4 -3
+triangle a c d s nudge -4 -3
+triangle a e f s nudge -4 -3
+triangle a f d s nudge -4 -3
+triangle e g h s nudge -4 -3
+triangle e h f s nudge -4 -3
+triangle g i j s nudge -4 -3
+triangle g j h s nudge -4 -3
+triangle i k l s nudge -4 -3
+triangle i l j s nudge -4 -3
+triangle k m n s nudge -4 -3
+triangle k n l s nudge -4 -3
+triangle m o p s nudge -4 -3
+triangle m p n s nudge -4 -3
+triangle o b c s nudge -4 -3
+triangle o c p s nudge -4 -3
+triangle k q a s nudge -4 -3
+triangle k a b s nudge -4 -3
+triangle k b o s nudge -4 -3
+triangle k o m s nudge -4 -3
+triangle q i g s nudge -4 -3
+triangle q g e s nudge -4 -3
+ink edges I 2
+triangle r s t 3 nudge -6 0
+triangle r t u 3 nudge -6 0
+triangle s v w 3 nudge -6 0
+triangle s w t 3 nudge -6 0
+triangle v x y 3 nudge -6 0
+triangle v y w 3 nudge -6 0
+triangle x r u 3 nudge -6 0
+triangle x u y 3 nudge -6 0
+ink edges I 1.4
+triangle bn bo bp s nudge -8 -6
+triangle bn bp bq s nudge -8 -6
+triangle bo br bs s nudge -8 -6
+triangle bo bs bp s nudge -8 -6
+triangle br bt bu s nudge -8 -6
+triangle br bu bs s nudge -8 -6
+triangle bt bn bq s nudge -8 -6
+triangle bt bq bu s nudge -8 -6
+ink edges I 2
+ink z ba I 1.4
+ink bb ba I 1.4
+ink z bc I 1.4
+ink bd bc I 1.4
+ink bb be I 1.4
+ink bf be I 1.4
+ink bg bh I 1.4
+ink bh bi I 1.4
+ink bf bj I 1.4
+ink bj bi I 1.4
+ink bk bl I 1.4
+ink bd bl I 1.4
+ink bg bm I 1.4
+ink bm bk I 1.4
+
+solid smithy_0
+corner a -36 -79 0.8
+corner b 95 -79 0.8
+corner c 95 34 0.8
+corner d -36 34 0.8
+corner e -32 6 1.3
+corner f 46 6 1.3
+corner g 62 22 1.3
+corner h 54 33 1.3
+corner i -30 33 1.3
+corner j -20 6 1.9
+corner k 32 6 1.9
+corner l 34 18 1.9
+corner m 18 28 1.9
+corner n -14 26 1.9
+corner o -34 34 0.8
+corner p 104 34 0.8
+corner q 122 46 0.8
+corner r 121 76 0.8
+corner s 100 92 0.8
+corner t 52 104 0.8
+corner u 2 108 0.8
+corner v -30 98 0.8
+corner w -44 62 0.8
+corner x -26 34 1.3
+corner y 50 34 1.3
+corner z 44 50 1.3
+corner ba 14 57 1.3
+corner bb -16 51 1.3
+corner bc -36 -78.5 0
+corner bd 95 -78.5 0
+corner be 92.9 -78.5 103.1
+corner bf -38.1 -78.5 104.4
+corner bg -35.4 -79 1
+corner bh -35.4 32 1
+corner bi -37.5 32 104.4
+corner bj -37.5 -79 104.4
+corner bk 42.6 -73 69.6
+corner bl 90.6 -73 70.2
+corner bm 48.6 -73 68.6
+corner bn 49.7 -73 41.7
+corner bo 44.7 -73 40.8
+corner bp 54.2 -73 40.7
+corner bq 58.6 -73 68.5
+corner br 59.7 -73 41.7
+corner bs 54.7 -73 40.7
+corner bt 64.2 -73 40.7
+corner bu 68.6 -73 68.4
+corner bv 69.7 -73 41.6
+corner bw 64.7 -73 40.7
+corner bx 74.2 -73 40.6
+corner by 75.6 -73 67.3
+corner bz 80.5 -73 49.5
+corner ca 77.7 -73 40.6
+corner cb 81.6 -73 67.3
+corner cc 77.5 -73 49.5
+corner cd 80.7 -73 40.6
+corner ce 85.6 -73 67.3
+corner cf 90.5 -73 49.4
+corner cg 87.7 -73 40.5
+corner ch 91.6 -73 67.2
+corner ci 87.5 -73 49.4
+corner cj 90.7 -73 40.5
+corner ck -38 22 0
+corner cl -24 22 0
+corner cm -24.2 22 9
+corner cn -38.2 22 9
+corner co -24 36 0
+corner cp -24.2 36 9
+corner cq -38 36 0
+corner cr -38.2 36 9
+corner cs -35.7 24.5 9
+corner ct -26.7 24.5 9
+corner cu -28.4 24.5 96.3
+corner cv -37.4 24.5 96.4
+corner cw -26.7 33.5 9
+corner cx -28.4 33.5 96.3
+corner cy -35.7 33.5 9
+corner cz -37.4 33.5 96.4
+corner da -27.2 26.3 70.6
+corner db -27.2 31.8 70.6
+corner dc -11.6 31.8 92.5
+corner dd -11.6 26.3 92.5
+corner de -31.7 31.8 73.9
+corner df -16.1 31.8 95.8
+corner dg -31.7 26.3 73.9
+corner dh -16.1 26.3 95.8
+corner di 43 22 0
+corner dj 57 22 0
+corner dk 56.8 22 8.9
+corner dl 42.8 22 9
+corner dm 57 36 0
+corner dn 56.8 36 8.9
+corner do 43 36 0
+corner dp 42.8 36 9
+corner dq 45.3 24.5 8.9
+corner dr 54.3 24.5 8.9
+corner ds 52.6 24.5 95.5
+corner dt 43.6 24.5 95.5
+corner du 54.3 33.5 8.9
+corner dv 52.6 33.5 95.5
+corner dw 45.3 33.5 8.9
+corner dx 43.6 33.5 95.5
+corner dy 43.4 31.8 70
+corner dz 43.4 26.3 70
+corner ea 26.9 26.3 92.1
+corner eb 26.9 31.8 92.1
+corner ec 47.8 26.3 73.2
+corner ed 31.3 26.3 95.3
+corner ee 47.8 31.8 73.2
+corner ef 31.3 31.8 95.3
+corner eg 53.8 26.3 69.9
+corner eh 53.8 31.8 69.9
+corner ei 69.4 31.8 91.7
+corner ej 69.4 26.3 91.7
+corner ek 49.3 31.8 73.2
+corner el 64.9 31.8 94.9
+corner em 49.3 26.3 73.2
+corner en 64.9 26.3 94.9
+corner eo -37.9 23.5 93.9
+corner ep -37.9 34.5 93.9
+corner eq 103.1 34.5 92.5
+corner er 103.1 23.5 92.5
+corner es -38.1 34.5 104.9
+corner et 102.9 34.5 103.5
+corner eu -38.1 23.5 104.9
+corner ev 102.9 23.5 103.5
+corner ew -95.9 38.3 52.9
+corner ex -86.3 38.3 53
+corner ey -87.2 38.3 80.3
+corner ez -96 38.3 81.1
+corner fa -86.7 38.3 59.1
+corner fb -95.4 38.3 59.1
+corner fc -87 38.3 74.9
+corner fd -95.7 38.3 75
+corner fe -56.9 38.3 53.2
+corner ff -48.7 38.3 52.9
+corner fg -49.4 38.3 79.8
+corner fh -58.7 38.3 79.7
+corner fi -57.7 38.3 58.9
+corner fj -48.9 38.3 58.8
+corner fk -58 38.3 74.6
+corner fl -49.3 38.3 74.5
+corner fm -85.7 38.3 53.3
+corner fn -58.4 38.3 53.2
+corner fo -58.7 38.3 79.9
+corner fp -85.6 38.3 79.9
+corner fq -82 39 56.7
+corner fr -73.5 39 56.6
+corner fs -73.9 39 76.6
+corner ft -82.4 39 76.7
+corner fu -82.2 39 66.7
+corner fv -73.7 39 66.6
+corner fw -70.7 39 56.6
+corner fx -62.2 39 56.5
+corner fy -62.6 39 76.5
+corner fz -71.1 39 76.6
+corner ga -70.9 39 66.6
+corner gb -62.4 39 66.5
+corner gc -89 39.3 48.5
+corner gd -55 39.3 48.3
+corner ge -55 39.3 52.9
+corner gf -89 39.3 53.1
+corner gg -108.4 -37.5 0
+corner gh -108.4 15.5 0
+corner gi -109.2 15.5 41.9
+corner gj -109.4 13.6 52.1
+corner gk -109.6 8.1 62.1
+corner gl -109.8 -0.4 70.4
+corner gm -109.9 -11 75.5
+corner gn -109.8 -21.6 70.4
+corner go -109.6 -30.1 62.1
+corner gp -109.4 -35.6 52.1
+corner gq -109.2 -37.5 41.9
+corner gr -109.2 -31 0
+corner gs -109.2 9 0
+corner gt -110.1 9 43.6
+corner gu -110.2 7.6 51.3
+corner gv -110.4 3.4 58.8
+corner gw -110.5 -3 65.1
+corner gx -110.6 -11 68.9
+corner gy -110.5 -19 65.1
+corner gz -110.4 -25.4 58.8
+corner ha -110.2 -29.6 51.3
+corner hb -110.1 -31 43.6
+corner hc -109.2 -23 1
+corner hd -110.4 -22.2 59.2
+corner he -109.2 -15 1
+corner hf -110.5 -14.2 66.7
+corner hg -109.2 -7 1
+corner hh -110.5 -6.2 66.7
+corner hi -109.2 1 1
+corner hj -110.4 1.8 59.2
+corner hk -109.5 -31 13.8
+corner hl -109.5 3.4 14.6
+corner hm -110.1 -31 46.9
+corner hn -110.1 3.4 47.7
+corner ho -109.8 1.4 28.7
+corner hp -109.8 3.8 31.7
+corner hq -109.9 1.4 34.7
+corner hr -109.8 -1 31.7
+corner hs -111.1 -71.7 41.1
+corner ht -111.1 -45.7 41.6
+corner hu -111.7 -45.9 68.7
+corner hv -111.7 -72.1 68.5
+corner hw -111.9 -68.4 44.7
+corner hx -111.9 -60.4 44.7
+corner hy -112.3 -60.4 64.8
+corner hz -112.3 -68.4 64.8
+corner ia -112.1 -68.4 54.7
+corner ib -112.1 -60.4 54.7
+corner ic -111.9 -57.6 44.7
+corner id -111.9 -49.6 44.7
+corner ie -112.3 -49.6 64.8
+corner if -112.3 -57.6 64.8
+corner ig -112.1 -57.6 54.7
+corner ih -112.1 -49.6 54.7
+corner ii -112 -75.5 36.5
+corner ij -112 -42.5 36.5
+corner ik -112.1 -42.5 41.1
+corner il -112.1 -75.5 41.1
+corner im -84.8 -92.3 42.1
+corner in -56.6 -92.3 42
+corner io -57.8 -92.3 70.8
+corner ip -85.4 -92.3 71.1
+corner iq -81.3 -93 46.1
+corner ir -72.3 -93 46
+corner is -72.7 -93 67
+corner it -81.7 -93 67.1
+corner iu -81.5 -93 56.6
+corner iv -72.5 -93 56.5
+corner iw -69.5 -93 46
+corner ix -60.5 -93 45.9
+corner iy -60.9 -93 66.9
+corner iz -69.9 -93 67
+corner ja -69.7 -93 56.5
+corner jb -60.7 -93 56.4
+corner jc -88.2 -93.3 37.9
+corner jd -53.2 -93.3 37.7
+corner je -53.3 -93.3 42.3
+corner jf -88.3 -93.3 42.5
+corner jg 51.3 -92.3 41.4
+corner jh 79 -92.3 41.9
+corner ji 79.1 -92.3 69.1
+corner jj 50.6 -92.3 70
+corner jk 54.7 -93 45.3
+corner jl 63.7 -93 45.2
+corner jm 63.3 -93 65.9
+corner jn 54.3 -93 65.9
+corner jo 54.5 -93 55.6
+corner jp 63.5 -93 55.5
+corner jq 66.5 -93 45.2
+corner jr 75.5 -93 45.2
+corner js 75.1 -93 65.8
+corner jt 66.1 -93 65.8
+triangle a b c v nudge 4 -2
+triangle a c d v nudge 4 -2
+triangle e f g O nudge -14 -8
+triangle e g h O nudge -14 -8
+triangle e h i O nudge -14 -8
+triangle j k l O nudge -2 5
+triangle j l m O nudge -2 5
+triangle j m n O nudge -2 5
+ink none
+triangle o p q R nudge -4 -7
+triangle o q r R nudge -4 -7
+triangle o r s R nudge -4 -7
+triangle o s t R nudge -4 -7
+triangle o t u R nudge -4 -7
+triangle o u v R nudge -4 -7
+triangle o v w R nudge -4 -7
+ink edges M 1.4 fine
+triangle x y z O nudge 2 14
+triangle x z ba O nudge 2 14
+triangle x ba bb O nudge 2 14
+ink none
+triangle bc bd be 2 nudge 0 -14
+triangle bc be bf 2 nudge 0 -14
+ink none
+triangle bg bh bi 3 nudge -6 -8
+triangle bg bi bj 3 nudge -6 -8
+ink none
+triangle ck cl cm 3 nudge 0 2
+triangle ck cm cn 3 nudge 0 2
+triangle cl co cp 3 nudge 0 2
+triangle cl cp cm 3 nudge 0 2
+triangle co cq cr 3 nudge 0 2
+triangle co cr cp 3 nudge 0 2
+triangle cq ck cn 3 nudge 0 2
+triangle cq cn cr 3 nudge 0 2
+triangle cn cm cp 3 nudge 0 6
+triangle cn cp cr 3 nudge 0 6
+ink edges I 1.1
+triangle cs ct cu w
+triangle cs cu cv w
+triangle ct cw cx w
+triangle ct cx cu w
+triangle cw cy cz w
+triangle cw cz cx w
+triangle cy cs cv w
+triangle cy cv cz w
+triangle cs ct cw w
+triangle cs cw cy w
+triangle cv cu cx w
+triangle cv cx cz w
+ink edges I 1.4
+triangle da db dc w
+triangle da dc dd w
+triangle db de df w
+triangle db df dc w
+triangle de dg dh w
+triangle de dh df w
+triangle dg da dd w
+triangle dg dd dh w
+triangle da db de w
+triangle da de dg w
+triangle dd dc df w
+triangle dd df dh w
+ink edges I 1.1
+triangle di dj dk 3 nudge 0 2
+triangle di dk dl 3 nudge 0 2
+triangle dj dm dn 3 nudge 0 2
+triangle dj dn dk 3 nudge 0 2
+triangle dm do dp 3 nudge 0 2
+triangle dm dp dn 3 nudge 0 2
+triangle do di dl 3 nudge 0 2
+triangle do dl dp 3 nudge 0 2
+triangle dl dk dn 3 nudge 0 6
+triangle dl dn dp 3 nudge 0 6
+ink edges I 1.1
+triangle dq dr ds w
+triangle dq ds dt w
+triangle dr du dv w
+triangle dr dv ds w
+triangle du dw dx w
+triangle du dx dv w
+triangle dw dq dt w
+triangle dw dt dx w
+triangle dq dr du w
+triangle dq du dw w
+triangle dt ds dv w
+triangle dt dv dx w
+ink edges I 1.4
+triangle dy dz ea w
+triangle dy ea eb w
+triangle dz ec ed w
+triangle dz ed ea w
+triangle ec ee ef w
+triangle ec ef ed w
+triangle ee dy eb w
+triangle ee eb ef w
+triangle dy dz ec w
+triangle dy ec ee w
+triangle eb ea ed w
+triangle eb ed ef w
+ink edges I 1.1
+triangle eg eh ei w
+triangle eg ei ej w
+triangle eh ek el w
+triangle eh el ei w
+triangle ek em en w
+triangle ek en el w
+triangle em eg ej w
+triangle em ej en w
+triangle eg eh ek w
+triangle eg ek em w
+triangle ej ei el w
+triangle ej el en w
+ink edges I 1.1
+triangle eo ep eq w
+triangle eo eq er w
+triangle ep es et w
+triangle ep et eq w
+triangle es eu ev w
+triangle es ev et w
+triangle eu eo er w
+triangle eu er ev w
+triangle eo ep es w
+triangle eo es eu w
+triangle er eq et w
+triangle er et ev w
+ink edges I 1.4
+triangle ew ex ey r nudge -4 0
+triangle ew ey ez r nudge -4 0
+ink edges I 1.1
+triangle fe ff fg r nudge -4 0
+triangle fe fg fh r nudge -4 0
+ink edges I 1.1
+triangle fm fn fo w nudge 0 -2
+triangle fm fo fp w nudge 0 -2
+ink edges I 1.1
+triangle fq fr fs B
+triangle fq fs ft B
+ink edges I 0.8 fine
+triangle fw fx fy B
+triangle fw fy fz B
+ink edges I 0.8 fine
+triangle gc gd ge P
+triangle gc ge gf P
+ink edges I 1.1
+triangle gg gh gi 4 nudge 0 2
+triangle gg gi gj 4 nudge 0 2
+triangle gg gj gk 4 nudge 0 2
+triangle gg gk gl 4 nudge 0 2
+triangle gg gl gm 4 nudge 0 2
+triangle gg gm gn 4 nudge 0 2
+triangle gg gn go 4 nudge 0 2
+triangle gg go gp 4 nudge 0 2
+triangle gg gp gq 4 nudge 0 2
+ink edges I 1.1
+triangle gr gs gt r nudge -4 0
+triangle gr gt gu r nudge -4 0
+triangle gr gu gv r nudge -4 0
+triangle gr gv gw r nudge -4 0
+triangle gr gw gx r nudge -4 0
+triangle gr gx gy r nudge -4 0
+triangle gr gy gz r nudge -4 0
+triangle gr gz ha r nudge -4 0
+triangle gr ha hb r nudge -4 0
+ink edges I 1.1
+triangle hs ht hu w nudge 0 -2
+triangle hs hu hv w nudge 0 -2
+ink edges I 1.1
+triangle hw hx hy B
+triangle hw hy hz B
+ink edges I 0.8 fine
+triangle ic id ie B
+triangle ic ie if B
+ink edges I 0.8 fine
+triangle ii ij ik P
+triangle ii ik il P
+ink edges I 1.1
+triangle im in io w nudge 0 -2
+triangle im io ip w nudge 0 -2
+ink edges I 1.1
+triangle iq ir is B
+triangle iq is it B
+ink edges I 0.8 fine
+triangle iw ix iy B
+triangle iw iy iz B
+ink edges I 0.8 fine
+triangle jc jd je P
+triangle jc je jf P
+ink edges I 1.1
+triangle jg jh ji w nudge 0 -2
+triangle jg ji jj w nudge 0 -2
+ink edges I 1.1
+triangle jk jl jm B
+triangle jk jm jn B
+ink edges I 0.8 fine
+triangle jq jr js B
+triangle jq js jt B
+ink edges I 0.8 fine
+ink bk bl w 3
+ink bm bn M 2.4
+ink bo bp l 4
+ink bq br M 2.4
+ink bs bt l 4
+ink bu bv M 2.4
+ink bw bx l 4
+ink by bz l 2
+ink bz ca l 2
+ink cb cc l 2
+ink cc cd l 2
+ink ce cf l 2
+ink cf cg l 2
+ink ch ci l 2
+ink ci cj l 2
+ink fa fb I 0.8 fine
+ink fc fd I 0.8 fine
+ink fi fj I 0.8 fine
+ink fk fl I 0.8 fine
+ink fu fv b 0.6 fine
+ink ga gb b 0.6 fine
+ink hc hd I 0.8 fine
+ink he hf I 0.8 fine
+ink hg hh I 0.8 fine
+ink hi hj I 0.8 fine
+ink hk hl I 1.8 fine
+ink hm hn I 1.8 fine
+ink ho hp I 1 fine
+ink hp hq I 1 fine
+ink hq hr I 1 fine
+ink hr ho I 1 fine
+ink ia ib b 0.6 fine
+ink ig ih b 0.6 fine
+ink iu iv b 0.6 fine
+ink ja jb b 0.6 fine
+ink jo jp b 0.6 fine
+
+solid smithy_1
+corner a 66.3 -93 55.5
+corner b 75.3 -93 55.5
+corner c 47.8 -93.3 37.3
+corner d 82.8 -93.3 37.1
+corner e 82.7 -93.3 41.6
+corner f 47.7 -93.3 41.7
+corner g 107.5 -54.6 41.9
+corner h 107.5 -27.1 41.5
+corner i 106.9 -26.6 69.3
+corner j 106.9 -54.6 69.4
+corner k 108.1 -51.4 45
+corner l 108.1 -42.4 45
+corner m 107.7 -42.4 65.5
+corner n 107.7 -51.4 65.5
+corner o 107.9 -51.4 55.2
+corner p 107.9 -42.4 55.2
+corner q 108.1 -39.6 45
+corner r 108.1 -30.6 45
+corner s 107.7 -30.6 65.5
+corner t 107.7 -39.6 65.5
+corner u 107.9 -39.6 55.2
+corner v 107.9 -30.6 55.2
+corner w 108.6 -58.5 37
+corner x 108.6 -23.5 37
+corner y 108.5 -23.5 41.4
+corner z 108.5 -58.5 41.4
+corner ba -108.1 34 105.1
+corner bb -108.1 -88 105.1
+corner bc -109.6 -27 179
+corner bd -108.6 23 106.6
+corner be -108.7 22.4 112.4
+corner bf -108.6 10.5 106.6
+corner bg -109 9.9 127.6
+corner bh -108.6 -2 106.6
+corner bi -109.3 -2.6 142.7
+corner bj -108.6 -14.5 106.6
+corner bk -109.6 -15.1 157.9
+corner bl -108.6 -27 106.6
+corner bm -109.9 -27.6 173
+corner bn -108.6 -39.5 106.6
+corner bo -109.6 -40.1 157.9
+corner bp -108.6 -52 106.6
+corner bq -109.3 -52.6 142.7
+corner br -108.6 -64.5 106.6
+corner bs -109 -65.1 127.6
+corner bt -108.6 -77 106.6
+corner bu -108.7 -77.6 112.4
+corner bv -110.3 34 109.6
+corner bw -110.3 -87.8 110
+corner bx -110.2 -88.5 102.5
+corner by -110.2 33.6 101.9
+corner bz 101.9 -88 103
+corner ca 101.9 34 103
+corner cb 100.4 -27 176.9
+corner cc 102.4 -77 104.5
+corner cd 102.3 -76.4 110.3
+corner ce 102.4 -64.5 104.5
+corner cf 102 -63.9 125.5
+corner cg 102.4 -52 104.5
+corner ch 101.7 -51.4 140.6
+corner ci 102.4 -39.5 104.5
+corner cj 101.4 -38.9 155.8
+corner ck 102.4 -27 104.5
+corner cl 101.1 -26.4 170.9
+corner cm 102.4 -14.5 104.5
+corner cn 101.4 -13.9 155.8
+corner co 102.4 -2 104.5
+corner cp 101.7 -1.4 140.6
+corner cq 102.4 10.5 104.5
+corner cr 102 11.1 125.5
+corner cs 102.4 23 104.5
+corner ct 102.3 23.6 110.3
+corner cu 104 -88.3 107.9
+corner cv 104 34.6 108.5
+corner cw 104.1 34 100.2
+corner cx 104.1 -88.3 99.9
+corner cy -24.7 -38 34.1
+corner cz 35.3 -38 33.8
+corner da 27.3 -32 33.9
+corner db -16.7 -32 34.1
+corner dc 35.3 8 33.8
+corner dd 27.3 0 33.9
+corner de -24.7 8 34.1
+corner df -16.7 0 34.1
+corner dg -17.7 -33 33.1
+corner dh 28.3 -33 32.9
+corner di 28.3 1 32.9
+corner dj -17.7 1 33.1
+corner dk -1.2 -19 34
+corner dl -4.9 -12.5 34
+corner dm -3.8 -10.3 41
+corner dn 1.2 -19 41
+corner do -12.4 -12.5 34
+corner dp -13.8 -10.3 41.1
+corner dq -16.2 -19 34.1
+corner dr -18.8 -19 41.1
+corner ds -12.4 -25.5 34
+corner dt -13.8 -27.7 41.1
+corner du -4.9 -25.5 34
+corner dv -3.8 -27.7 41
+corner dw -8.3 -13.6 49
+corner dx -5.2 -19 49
+corner dy -14.5 -13.6 49.1
+corner dz -17.6 -19 49.1
+corner ea -14.5 -24.4 49.1
+corner eb -8.3 -24.4 49
+corner ec -6.2 -19 59
+corner ed -11.7 -9.5 34.5
+corner ee -5.7 -9.5 34.5
+corner ef -4.2 -9.5 39
+corner eg -6.5 -9.5 44.5
+corner eh -7.7 -9.5 53
+corner ei -10.3 -9.5 45.6
+corner ej -13.2 -9.5 40.1
+corner ek 26.4 -19 33.9
+corner el 22.9 -12.8 33.9
+corner em 23.9 -10.8 40
+corner en 28.7 -19 40
+corner eo 15.8 -12.8 33.9
+corner ep 14.4 -10.8 40.1
+corner eq 12.2 -19 33.9
+corner er 9.7 -19 40.1
+corner es 15.8 -25.2 33.9
+corner et 14.4 -27.2 40.1
+corner eu 22.9 -25.2 33.9
+corner ev 23.9 -27.2 40
+corner ew 24.4 -13.9 47.1
+corner ex 27.3 -19 47
+corner ey 18.5 -13.9 47.1
+corner ez 15.6 -19 47.1
+corner fa 18.5 -24.1 47.1
+corner fb 24.4 -24.1 47.1
+corner fc 15.9 -19 55.9
+corner fd 16.5 -10 34.4
+corner fe 22.2 -10 34.3
+corner ff 23.6 -10 38.3
+corner fg 21.4 -10 43.1
+corner fh 20.3 -10 50.6
+corner fi 17.8 -10 44
+corner fj 15 -10 39.2
+corner fk 14.7 -13 33.9
+corner fl 10 -4.9 34
+corner fm 11.4 -2.2 42.9
+corner fn 17.6 -13 42.9
+corner fo 0.6 -4.9 34
+corner fp -1.1 -2.2 43
+corner fq -4.1 -13 34
+corner fr -7.4 -13 43
+corner fs 0.6 -21.1 34
+corner ft -1.1 -23.8 43
+corner fu 10 -21.1 34
+corner fv 11.4 -23.8 42.9
+corner fw 7.2 -6.3 53.1
+corner fx 11.1 -13 53.1
+corner fy -0.5 -6.3 53.2
+corner fz -4.4 -13 53.2
+corner ga -0.5 -19.7 53.2
+corner gb 7.2 -19.7 53.1
+corner gc 6.7 -13 65.9
+corner gd 1.6 -1.1 34.6
+corner ge 9.1 -1.1 34.6
+corner gf 10.9 -1.1 40.3
+corner gg 8.1 -1.1 47.4
+corner gh 6.6 -1.1 58.3
+corner gi 3.3 -1.1 48.7
+corner gj -0.3 -1.1 41.7
+corner gk -22.7 -44 34.1
+corner gl 33.3 -44 33.9
+corner gm 32.4 -44 79.7
+corner gn -23.6 -44 80.2
+corner go 33.3 -38 33.9
+corner gp 32.4 -38 79.7
+corner gq -22.7 -38 34.1
+corner gr -23.6 -38 80.2
+corner gs -26.5 -45 76.2
+corner gt 35.5 -45 75.6
+corner gu 35.3 -45 82.6
+corner gv -26.7 -45 83.3
+corner gw 35.5 4 75.6
+corner gx 35.3 4 82.6
+corner gy -26.5 4 76.2
+corner gz -26.7 4 83.3
+corner ha 26.8 -42 111.7
+corner hb -19.2 -42 112.2
+corner hc 26.8 -8 111.7
+corner hd -19.2 -8 112.2
+corner he 36.4 -21 27.9
+corner hf 36.4 -15 27.9
+corner hg 67.2 -5 39.7
+corner hh 67.2 -31 39.7
+corner hi 36.5 -15 23.9
+corner hj 67.6 -5 17.8
+corner hk 36.5 -21 23.9
+corner hl 67.6 -31 17.8
+corner hm 41.5 -11.2 26.4
+corner hn 67.3 -4.6 33.2
+corner ho 67.5 -4.6 24.8
+corner hp 60.8 -30.2 0
+corner hq 65.3 -30.2 0
+corner hr 64.9 -30.2 19.8
+corner hs 60.4 -30.2 19.8
+corner ht 65.3 -25.7 0
+corner hu 64.9 -25.7 19.8
+corner hv 60.8 -25.7 0
+corner hw 60.4 -25.7 19.8
+corner hx 60.8 -10.2 0
+corner hy 65.3 -10.2 0
+corner hz 64.9 -10.2 19.8
+corner ia 60.4 -10.2 19.8
+corner ib 65.3 -5.7 0
+corner ic 64.9 -5.7 19.8
+corner id 60.8 -5.7 0
+corner ie 60.4 -5.7 19.8
+corner if -2.8 21 126.4
+corner ig -2.8 46 126.4
+corner ih -2.8 33.5 126.4
+corner ii 5.4 33.5 138.3
+corner ij 7.9 8 141.9
+corner ik 7.9 46 141.9
+corner il 7.9 14.3 141.9
+corner im 16 14.3 153.8
+corner in 7.9 27 141.9
+corner io 16 27 153.8
+corner ip 18.5 -5 157.4
+corner iq 18.5 46 157.4
+corner ir 18.5 12 157.4
+corner is 26.6 12 169.3
+corner it 18.5 29 157.4
+corner iu 26.6 29 169.3
+corner iv 61.7 21 125.8
+corner iw 61.7 46 125.8
+corner ix 61.7 33.5 125.8
+corner iy 53.1 33.5 137.8
+corner iz 50.5 8 141.5
+corner ja 50.5 46 141.5
+corner jb 50.5 14.3 141.5
+corner jc 41.8 14.3 153.6
+corner jd 50.5 27 141.5
+corner je 41.8 27 153.6
+corner jf 39.2 -5 157.2
+corner jg 39.2 46 157.2
+corner jh 39.2 12 157.2
+corner ji 30.6 12 169.3
+corner jj 39.2 29 157.2
+corner jk 30.6 29 169.3
+triangle c d e P
+triangle c e f P
+ink edges I 1.1
+triangle g h i w nudge 0 -2
+triangle g i j w nudge 0 -2
+ink edges I 1.1
+triangle k l m B
+triangle k m n B
+ink edges I 0.8 fine
+triangle q r s B
+triangle q s t B
+ink edges I 0.8 fine
+triangle w x y P
+triangle w y z P
+ink edges I 1.1
+triangle ba bb bc w nudge 4 10
+ink edges I 2
+triangle bv bw bx w nudge 0 2
+triangle bv bx by w nudge 0 2
+ink none
+triangle bz ca cb w nudge 4 10
+ink edges I 2
+triangle cu cv cw w nudge 0 -1
+triangle cu cw cx w nudge 0 -1
+ink none
+triangle cy cz da 3 nudge 0 6
+triangle cy da db 3 nudge 0 6
+triangle cz dc dd 3 nudge 0 6
+triangle cz dd da 3 nudge 0 6
+triangle dc de df 3 nudge 0 6
+triangle dc df dd 3 nudge 0 6
+triangle de cy db 3 nudge 0 6
+triangle de db df 3 nudge 0 6
+ink edges I 1.1
+triangle dg dh di V nudge 4 8
+triangle dg di dj V nudge 4 8
+ink none
+triangle dk dl dm O nudge -12 8
+triangle dk dm dn O nudge -12 8
+triangle dl do dp O nudge -12 8
+triangle dl dp dm O nudge -12 8
+triangle do dq dr O nudge -12 8
+triangle do dr dp O nudge -12 8
+triangle dq ds dt O nudge -12 8
+triangle dq dt dr O nudge -12 8
+triangle ds du dv O nudge -12 8
+triangle ds dv dt O nudge -12 8
+triangle du dk dn O nudge -12 8
+triangle du dn dv O nudge -12 8
+triangle dn dm dw O nudge -12 8
+triangle dn dw dx O nudge -12 8
+triangle dm dp dy O nudge -12 8
+triangle dm dy dw O nudge -12 8
+triangle dp dr dz O nudge -12 8
+triangle dp dz dy O nudge -12 8
+triangle dr dt ea O nudge -12 8
+triangle dr ea dz O nudge -12 8
+triangle dt dv eb O nudge -12 8
+triangle dt eb ea O nudge -12 8
+triangle dv dn dx O nudge -12 8
+triangle dv dx eb O nudge -12 8
+triangle dx dw ec O nudge -12 8
+triangle dw dy ec O nudge -12 8
+triangle dy dz ec O nudge -12 8
+triangle dz ea ec O nudge -12 8
+triangle ea eb ec O nudge -12 8
+triangle eb dx ec O nudge -12 8
+ink outline V 1.6 fine
+triangle ed ee ef O nudge 8 22
+triangle ed ef eg O nudge 8 22
+triangle ed eg eh O nudge 8 22
+triangle ed eh ei O nudge 8 22
+triangle ed ei ej O nudge 8 22
+ink none
+triangle ek el em O nudge -12 8
+triangle ek em en O nudge -12 8
+triangle el eo ep O nudge -12 8
+triangle el ep em O nudge -12 8
+triangle eo eq er O nudge -12 8
+triangle eo er ep O nudge -12 8
+triangle eq es et O nudge -12 8
+triangle eq et er O nudge -12 8
+triangle es eu ev O nudge -12 8
+triangle es ev et O nudge -12 8
+triangle eu ek en O nudge -12 8
+triangle eu en ev O nudge -12 8
+triangle en em ew O nudge -12 8
+triangle en ew ex O nudge -12 8
+triangle em ep ey O nudge -12 8
+triangle em ey ew O nudge -12 8
+triangle ep er ez O nudge -12 8
+triangle ep ez ey O nudge -12 8
+triangle er et fa O nudge -12 8
+triangle er fa ez O nudge -12 8
+triangle et ev fb O nudge -12 8
+triangle et fb fa O nudge -12 8
+triangle ev en ex O nudge -12 8
+triangle ev ex fb O nudge -12 8
+triangle ex ew fc O nudge -12 8
+triangle ew ey fc O nudge -12 8
+triangle ey ez fc O nudge -12 8
+triangle ez fa fc O nudge -12 8
+triangle fa fb fc O nudge -12 8
+triangle fb ex fc O nudge -12 8
+ink outline V 1.6 fine
+triangle fd fe ff O nudge 8 22
+triangle fd ff fg O nudge 8 22
+triangle fd fg fh O nudge 8 22
+triangle fd fh fi O nudge 8 22
+triangle fd fi fj O nudge 8 22
+ink none
+triangle fk fl fm O nudge -12 8
+triangle fk fm fn O nudge -12 8
+triangle fl fo fp O nudge -12 8
+triangle fl fp fm O nudge -12 8
+triangle fo fq fr O nudge -12 8
+triangle fo fr fp O nudge -12 8
+triangle fq fs ft O nudge -12 8
+triangle fq ft fr O nudge -12 8
+triangle fs fu fv O nudge -12 8
+triangle fs fv ft O nudge -12 8
+triangle fu fk fn O nudge -12 8
+triangle fu fn fv O nudge -12 8
+triangle fn fm fw O nudge -12 8
+triangle fn fw fx O nudge -12 8
+triangle fm fp fy O nudge -12 8
+triangle fm fy fw O nudge -12 8
+triangle fp fr fz O nudge -12 8
+triangle fp fz fy O nudge -12 8
+triangle fr ft ga O nudge -12 8
+triangle fr ga fz O nudge -12 8
+triangle ft fv gb O nudge -12 8
+triangle ft gb ga O nudge -12 8
+triangle fv fn fx O nudge -12 8
+triangle fv fx gb O nudge -12 8
+triangle fx fw gc O nudge -12 8
+triangle fw fy gc O nudge -12 8
+triangle fy fz gc O nudge -12 8
+triangle fz ga gc O nudge -12 8
+triangle ga gb gc O nudge -12 8
+triangle gb fx gc O nudge -12 8
+ink outline V 1.6 fine
+triangle gd ge gf O nudge 8 22
+triangle gd gf gg O nudge 8 22
+triangle gd gg gh O nudge 8 22
+triangle gd gh gi O nudge 8 22
+triangle gd gi gj O nudge 8 22
+ink none
+triangle gk gl gm O nudge -14 -4
+triangle gk gm gn O nudge -14 -4
+triangle gl go gp O nudge -14 -4
+triangle gl gp gm O nudge -14 -4
+triangle go gq gr O nudge -14 -4
+triangle go gr gp O nudge -14 -4
+triangle gq gk gn O nudge -14 -4
+triangle gq gn gr O nudge -14 -4
+ink edges I 1.1
+triangle gs gt gu 2 nudge 0 -4
+triangle gs gu gv 2 nudge 0 -4
+triangle gt gw gx 2 nudge 0 -4
+triangle gt gx gu 2 nudge 0 -4
+triangle gw gy gz 2 nudge 0 -4
+triangle gw gz gx 2 nudge 0 -4
+triangle gy gs gv 2 nudge 0 -4
+triangle gy gv gz 2 nudge 0 -4
+triangle gv gu ha 3 nudge -6 -6
+triangle gv ha hb 3 nudge -6 -6
+triangle gu gx hc 3 nudge -6 -6
+triangle gu hc ha 3 nudge -6 -6
+triangle gx gz hd 3 nudge -6 -6
+triangle gx hd hc 3 nudge -6 -6
+triangle gz gv hb 3 nudge -6 -6
+triangle gz hb hd 3 nudge -6 -6
+triangle gs gt gw O nudge -14 -10
+triangle gs gw gy O nudge -14 -10
+ink edges I 1.4
+triangle he hf hg w nudge 0 6
+triangle he hg hh w nudge 0 6
+triangle hf hi hj r nudge 0 2
+triangle hf hj hg r nudge 0 2
+triangle he hk hl r nudge 0 2
+triangle he hl hh r nudge 0 2
+triangle hh hg hj r nudge 0 2
+triangle hh hj hl r nudge 0 2
+triangle hk hi hj v
+triangle hk hj hl v
+ink edges I 1.1
+triangle hp hq hr w
+triangle hp hr hs w
+triangle hq ht hu w
+triangle hq hu hr w
+triangle ht hv hw w
+triangle ht hw hu w
+triangle hv hp hs w
+triangle hv hs hw w
+triangle hp hq ht w
+triangle hp ht hv w
+triangle hs hr hu w
+triangle hs hu hw w
+ink edges I 1.1
+triangle hx hy hz w
+triangle hx hz ia w
+triangle hy ib ic w
+triangle hy ic hz w
+triangle ib id ie w
+triangle ib ie ic w
+triangle id hx ia w
+triangle id ia ie w
+triangle hx hy ib w
+triangle hx ib id w
+triangle ia hz ic w
+triangle ia ic ie w
+ink edges I 1.1
+ink a b b 0.6 fine
+ink o p b 0.6 fine
+ink u v b 0.6 fine
+ink bd be u 1 fine
+ink bf bg u 1 fine
+ink bh bi u 1 fine
+ink bj bk u 1 fine
+ink bl bm u 1 fine
+ink bn bo u 1 fine
+ink bp bq u 1 fine
+ink br bs u 1 fine
+ink bt bu u 1 fine
+ink bv bw I 1.1
+ink bx by I 1.1
+ink cc cd u 1 fine
+ink ce cf u 1 fine
+ink cg ch u 1 fine
+ink ci cj u 1 fine
+ink ck cl u 1 fine
+ink cm cn u 1 fine
+ink co cp u 1 fine
+ink cq cr u 1 fine
+ink cs ct u 1 fine
+ink cu cv I 1.1
+ink cw cx I 1.1
+ink hm hn I 0.8 fine
+ink hm ho I 0.8 fine
+ink if ig m 1.1 fine
+ink ih ii m 1.1 fine
+ink ij ik m 1.1 fine
+ink il im m 1.1 fine
+ink in io m 1.1 fine
+ink ip iq m 1.1 fine
+ink ir is m 1.1 fine
+ink it iu m 1.1 fine
+ink iv iw m 1.1 fine
+ink ix iy m 1.1 fine
+ink iz ja m 1.1 fine
+ink jb jc m 1.1 fine
+ink jd je m 1.1 fine
+ink jf jg m 1.1 fine
+ink jh ji m 1.1 fine
+ink jj jk m 1.1 fine
+
+solid smithy_2
+corner a -12.2 48 110.1
+corner b 28.6 48 169.7
+corner c 28.6 -20 169.7
+corner d -12.2 30 110.1
+corner e 28.8 48 162.2
+corner f -12 48 102.6
+corner g -12 30 102.6
+corner h 28.8 -20 162.2
+corner i 71.8 48 109.3
+corner j 71.8 30 109.3
+corner k 72 48 101.8
+corner l 72 30 101.8
+corner m -3.5 25.6 124.5
+corner n -12.2 37.2 111.7
+corner o -12.2 40.1 108.4
+corner p -12.1 43.9 104.2
+corner q -3.3 32.4 117
+corner r 37.1 -5.3 159.3
+corner s 40.7 -0.9 154.3
+corner t 54.8 16.4 134.6
+corner u 54.9 23.1 127.1
+corner v 34.6 -2 155.6
+corner w 28.6 -16.1 171.3
+corner x 18 -2.3 155.8
+corner y 28.7 -9.4 163.8
+corner z -0.4 28.5 121.3
+corner ba 66.9 32.1 117.6
+corner bb 71.8 37.7 110.9
+corner bc 71.8 40.4 107.7
+corner bd 71.9 44.1 103.4
+corner be 64.5 35.3 113.8
+corner bf 61.2 31.1 118.4
+corner bg -7.1 41 105.1
+corner bh 66.9 41 104.3
+corner bi 28.8 41 159.7
+corner bj -7.1 41.3 105.1
+corner bk 28.8 41.3 159.7
+corner bl 66.9 41.3 104.3
+corner bm 114 -101 97.9
+corner bn 55.5 -101 98.5
+corner bo 53.8 -27 182.1
+corner bp 112.3 -27 185.2
+corner bq 55.6 -96 94.3
+corner br 114.1 -96 93.7
+corner bs 54 -27 172
+corner bt 112.5 -27 175.2
+corner bu -3 -101 99.1
+corner bv -4.6 -27 181.4
+corner bw -2.9 -96 94.9
+corner bx -4.4 -27 171.3
+corner by -61.5 -101 99.7
+corner bz -63.2 -27 183.2
+corner ca -61.4 -96 95.5
+corner cb -63 -27 173.2
+corner cc -120 -101 100.2
+corner cd -121.7 -27 187.6
+corner ce -119.9 -96 96
+corner cf -121.5 -27 177.5
+corner cg -120 47 100.2
+corner ch -61.5 47 99.7
+corner ci -61.4 42 95.5
+corner cj -119.9 42 96
+corner ck -3 47 99.1
+corner cl -2.9 42 94.9
+corner cm 55.5 47 98.5
+corner cn 55.6 42 94.3
+corner co 114 47 97.9
+corner cp 114.1 42 93.7
+corner cq 82.4 -99.1 102.5
+corner cr 82.2 -88.5 114.5
+corner cs 53.9 -99.1 102.7
+corner ct 53.7 -88.5 114.7
+corner cu 25.4 -99.1 103
+corner cv 25.2 -88.5 114.8
+corner cw -3.1 -99.1 103.3
+corner cx -3.3 -88.5 115.1
+corner cy -31.6 -99.1 103.6
+corner cz -31.8 -88.5 115.6
+corner da -60.1 -99.1 103.9
+corner db -60.3 -88.5 115.9
+corner dc -88.6 -99.1 104.3
+corner dd -88.8 -88.5 116.9
+corner de 110.7 -87.2 116.2
+corner df 96.4 -86.7 116.4
+corner dg 96.1 -73.7 131.4
+corner dh 67.9 -88.4 114.7
+corner di 67.6 -73.7 131.4
+corner dj 39.4 -88.3 114.8
+corner dk 39.1 -73.7 131.3
+corner dl 10.9 -87.3 116.2
+corner dm 10.6 -73.7 131.4
+corner dn -17.6 -87.8 116.2
+corner do -17.9 -73.7 132
+corner dp -46.1 -88.4 115.9
+corner dq -46.4 -73.7 132.5
+corner dr -74.6 -86.7 118.9
+corner ds -74.9 -73.7 133.6
+corner dt -103.1 -88.1 117.5
+corner du -103.4 -73.7 134.5
+corner dv -117.4 -86.9 119
+corner dw 110.3 -73.5 132.4
+corner dx 81.8 -72.7 132.3
+corner dy 81.5 -58.9 148.1
+corner dz 53.3 -72 133.3
+corner ea 53 -58.9 148.2
+corner eb 24.9 -73.5 131.5
+corner ec 24.5 -58.9 147.9
+corner ed -3.7 -72.5 132.8
+corner ee -4 -58.9 148.1
+corner ef -32.2 -71.7 134.5
+corner eg -32.5 -58.9 148.9
+corner eh -60.6 -73.6 132.7
+corner ei -61 -58.9 149.4
+corner ej -89.2 -72.2 136.1
+corner ek -89.5 -58.9 151.4
+corner el -117.7 -73.6 134.8
+corner em 109.9 -57 151.8
+corner en 95.7 -58.2 149.6
+corner eo 95.4 -44.1 166.3
+corner ep 67.3 -58.2 148.8
+corner eq 66.9 -44.1 164.8
+corner er 38.8 -57.8 149.2
+corner es 38.4 -44.1 164.7
+corner et 10.3 -57.5 149.5
+corner eu 10 -44.9 163.5
+corner ev -18.2 -58.5 148.9
+corner ew -18.5 -45 164
+corner ex -46.7 -58.6 149.5
+corner ey -47.1 -44.1 165.9
+corner ez -75.3 -57.9 151.4
+corner fa -75.6 -44.1 167
+corner fb -103.8 -57.1 154.1
+corner fc -104.1 -44.1 169.1
+corner fd -118 -57.9 153.2
+corner fe 109.6 -42.5 168.9
+corner ff 81.2 -43.9 165.7
+corner fg 80.8 -29.3 183
+corner fh 52.7 -43.8 165.2
+corner fi 52.4 -29.3 181.6
+corner fj 29.5 -42.1 166.8
+corner fk -25.7 -42.2 167.2
+corner fl -32.8 -42 167.7
+corner fm -33.1 -29.3 181.9
+corner fn -61.3 -43.4 166.8
+corner fo -61.6 -29.3 182.8
+corner fp -89.9 -43.4 168.8
+corner fq -90.2 -29.3 184.8
+corner fr -118.4 -41.7 172.3
+corner fs 112.4 -32.5 180.9
+corner ft 53.9 -32.5 177.9
+corner fu 32 -32.5 177.7
+corner fv -26.5 -32.5 178
+corner fw -63.1 -32.5 179.1
+corner fx -121.6 -32.5 183.2
+corner fy -88.6 45.1 104.2
+corner fz -88.8 34.5 116.2
+corner ga -60.1 45.1 103.9
+corner gb -60.3 34.5 115.9
+corner gc -31.6 45.1 103.6
+corner gd -31.8 34.5 115.4
+corner ge 82.4 45.1 102.6
+corner gf 82.2 34.5 115.2
+corner gg -17.6 33.2 116.6
+corner gh 10.9 32.7 117.2
+corner gi 10.6 19.7 131.7
+corner gj -17.9 19.7 131.7
+corner gk 67.9 34.4 115.3
+corner gl 96.4 32.6 117.3
+corner gm 96.1 19.7 132.5
+corner gn 67.6 19.7 132.2
+corner go -117.3 33.1 118.6
+corner gp -103.1 32.8 118.2
+corner gq -103.4 19.7 133.4
+corner gr -74.6 32.3 118.5
+corner gs -74.9 19.7 132.8
+corner gt -46.1 32.7 117.5
+corner gu -46.4 19.7 132.2
+corner gv -10.5 33.1 116.8
+corner gw 67.9 32.6 117.4
+corner gx 69.7 34.3 115.5
+corner gy 110.6 32.5 117.2
+corner gz -117.7 17.5 137
+corner ha -89.2 17.8 135
+corner hb -89.5 4.9 149.8
+corner hc -60.7 17.9 134.6
+corner hd -61 4.9 149.3
+corner he -32.2 18.5 133.2
+corner hf -32.5 4.9 148.4
+corner hg -3.6 19.2 132.1
+corner hh -4 4.9 148.1
+corner hi -0.1 19.2 132.1
+corner hj 53.2 13.8 138.1
+corner hk 53 4.9 148.2
+corner hl 56.9 19.2 132.2
+corner hm 81.8 19.2 133.1
+corner hn 81.5 4.9 149.7
+corner ho 110.3 19.6 132.4
+corner hp -18.2 3.5 149.7
+corner hq 10.3 3.4 149.8
+corner hr 10 -9.9 164.7
+corner hs -18.5 -9.9 164.7
+corner ht -118.1 2.6 154.6
+corner hu -103.8 3.2 152.8
+corner hv -104.1 -9.9 168.3
+corner hw -75.2 3.9 150.6
+corner hx -75.6 -9.9 166.2
+corner hy -46.7 4.6 149.2
+corner hz -47.1 -9.9 165.6
+corner ia -18.4 -4.9 159.1
+corner ib 10.1 -4.9 159.1
+corner ic 12 3.4 149.8
+corner id 38.6 -4.1 158.4
+corner ie 38.4 -9.9 165
+corner if 44.1 3.4 150.1
+corner ig 67.2 2.7 151.3
+corner ih 66.9 -9.9 165.6
+corner ii 95.7 4 150.9
+corner ij 95.4 -9.9 167.1
+corner ik 109.9 3.2 151.8
+corner il -118.4 -11.8 171.6
+corner im -89.8 -10.7 168.2
+corner in -90.2 -24.7 184.7
+corner io -118.7 -24.7 186.8
+corner ip -61.3 -11.4 167.7
+corner iq -61.6 -24.7 182.7
+corner ir -32.8 -11.3 166.7
+corner is -33.1 -24.7 181.9
+corner it -25.7 -11.3 166.5
+corner iu 33.9 -11 166
+corner iv 52.7 -11.3 166.5
+corner iw 52.4 -24.7 181.6
+corner ix 81.1 -11.1 167.7
+corner iy 80.8 -24.7 183.1
+corner iz 109.6 -10 167.3
+corner ja -121.6 -21.5 183.2
+corner jb -63.1 -21.5 179.1
+corner jc -26.5 -21.5 178
+corner jd 32 -21.5 177.7
+corner je 53.9 -21.5 177.9
+corner jf 112.4 -21.5 180.9
+corner jg -9 40.3 100.8
+corner jh -9 47.8 100.8
+corner ji 69 47.8 100
+corner jj 69 40.3 100
+corner jk -9.2 47.8 108.3
+corner jl 68.8 47.8 107.5
+corner jm -9.2 40.3 108.3
+corner jn 68.8 40.3 107.5
+triangle a b c n nudge 0 4
+triangle a c d n nudge 0 4
+triangle a b e w nudge 0 5
+triangle a e f w nudge 0 5
+triangle a d g n nudge 0 -8
+triangle a g f n nudge 0 -8
+triangle f e h u
+triangle f h g u
+triangle i b c n nudge 0 4
+triangle i c j n nudge 0 4
+triangle i b e w nudge 0 5
+triangle i e k w nudge 0 5
+triangle i j l n nudge 0 -8
+triangle i l k n nudge 0 -8
+triangle k e h u
+triangle k h l u
+ink edges I 2
+triangle bg bh bi p nudge 0 2
+ink none
+triangle bm bn bo n nudge 0 4
+triangle bm bo bp n nudge 0 4
+triangle bm bn bq n nudge 0 -12
+triangle bm bq br n nudge 0 -12
+triangle br bq bs u
+triangle br bs bt u
+triangle bn bu bv n nudge 0 4
+triangle bn bv bo n nudge 0 4
+triangle bn bu bw n nudge 0 -12
+triangle bn bw bq n nudge 0 -12
+triangle bq bw bx u
+triangle bq bx bs u
+triangle bu by bz n nudge 0 4
+triangle bu bz bv n nudge 0 4
+triangle bu by ca n nudge 0 -12
+triangle bu ca bw n nudge 0 -12
+triangle bw ca cb u
+triangle bw cb bx u
+triangle by cc cd n nudge 0 4
+triangle by cd bz n nudge 0 4
+triangle by cc ce n nudge 0 -12
+triangle by ce ca n nudge 0 -12
+triangle ca ce cf u
+triangle ca cf cb u
+triangle cc cd cf w nudge 0 3
+triangle cc cf ce w nudge 0 3
+triangle bm bp bt w nudge 0 3
+triangle bm bt br w nudge 0 3
+triangle cg ch bz n nudge 0 4
+triangle cg bz cd n nudge 0 4
+triangle cg ch ci n nudge 0 -12
+triangle cg ci cj n nudge 0 -12
+triangle cj ci cb u
+triangle cj cb cf u
+triangle ch ck bv n nudge 0 4
+triangle ch bv bz n nudge 0 4
+triangle ch ck cl n nudge 0 -12
+triangle ch cl ci n nudge 0 -12
+triangle ci cl bx u
+triangle ci bx cb u
+triangle ck cm bo n nudge 0 4
+triangle ck bo bv n nudge 0 4
+triangle ck cm cn n nudge 0 -12
+triangle ck cn cl n nudge 0 -12
+triangle cl cn bs u
+triangle cl bs bx u
+triangle cm co bp n nudge 0 4
+triangle cm bp bo n nudge 0 4
+triangle cm co cp n nudge 0 -12
+triangle cm cp cn n nudge 0 -12
+triangle cn cp bt u
+triangle cn bt bs u
+triangle cg cd cf w nudge 0 3
+triangle cg cf cj w nudge 0 3
+triangle co bp bt w nudge 0 3
+triangle co bt cp w nudge 0 3
+ink edges I 2
+triangle gg gh gi n nudge 0 -1
+triangle gg gi gj n nudge 0 -1
+triangle gk gl gm n nudge 0 -1
+triangle gk gm gn n nudge 0 -1
+ink none
+triangle hp hq hr n nudge 0 9
+triangle hp hr hs n nudge 0 9
+ink none
+triangle il im in n nudge 0 -1
+triangle il in io n nudge 0 -1
+ink none
+triangle jg jh ji w
+triangle jg ji jj w
+triangle jh jk jl w
+triangle jh jl ji w
+triangle jk jm jn w
+triangle jk jn jl w
+triangle jm jg jj w
+triangle jm jj jn w
+triangle jg jh jk w
+triangle jg jk jm w
+triangle jj ji jl w
+triangle jj jl jn w
+ink edges I 1.1
+ink m n I 1.4
+ink n o I 1.4
+ink o p I 1.4
+ink q p I 1.4
+ink r s I 1.4
+ink t s I 1.4
+ink u v I 1.4
+ink w x I 1.4
+ink m x I 1.4
+ink y z I 1.4
+ink q z I 1.4
+ink r w I 1.4
+ink v y I 1.4
+ink ba bb I 1.4
+ink bb bc I 1.4
+ink bc bd I 1.4
+ink be bd I 1.4
+ink ba t I 1.4
+ink u bf I 1.4
+ink be bf I 1.4
+ink bj bk I 1.1
+ink bk bl I 1.1
+ink cq cr m 1.1 fine
+ink cs ct m 1.1 fine
+ink cu cv m 1.1 fine
+ink cw cx m 1.1 fine
+ink cy cz m 1.1 fine
+ink da db m 1.1 fine
+ink dc dd m 1.1 fine
+ink de df m 1.1 fine
+ink df dg m 1.1 fine
+ink df dh m 1.1 fine
+ink dh di m 1.1 fine
+ink dh dj m 1.1 fine
+ink dj dk m 1.1 fine
+ink dj dl m 1.1 fine
+ink dl dm m 1.1 fine
+ink dl dn m 1.1 fine
+ink dn do m 1.1 fine
+ink dn dp m 1.1 fine
+ink dp dq m 1.1 fine
+ink dp dr m 1.1 fine
+ink dr ds m 1.1 fine
+ink dr dt m 1.1 fine
+ink dt du m 1.1 fine
+ink dt dv m 1.1 fine
+ink dw dx m 1.1 fine
+ink dx dy m 1.1 fine
+ink dx dz m 1.1 fine
+ink dz ea m 1.1 fine
+ink dz eb m 1.1 fine
+ink eb ec m 1.1 fine
+ink eb ed m 1.1 fine
+ink ed ee m 1.1 fine
+ink ed ef m 1.1 fine
+ink ef eg m 1.1 fine
+ink ef eh m 1.1 fine
+ink eh ei m 1.1 fine
+ink eh ej m 1.1 fine
+ink ej ek m 1.1 fine
+ink ej el m 1.1 fine
+ink em en m 1.1 fine
+ink en eo m 1.1 fine
+ink en ep m 1.1 fine
+ink ep eq m 1.1 fine
+ink ep er m 1.1 fine
+ink er es m 1.1 fine
+ink er et m 1.1 fine
+ink et eu m 1.1 fine
+ink et ev m 1.1 fine
+ink ev ew m 1.1 fine
+ink ev ex m 1.1 fine
+ink ex ey m 1.1 fine
+ink ex ez m 1.1 fine
+ink ez fa m 1.1 fine
+ink ez fb m 1.1 fine
+ink fb fc m 1.1 fine
+ink fb fd m 1.1 fine
+ink fe ff m 1.1 fine
+ink ff fg m 1.1 fine
+ink ff fh m 1.1 fine
+ink fh fi m 1.1 fine
+ink fh fj m 1.1 fine
+ink fk fl m 1.1 fine
+ink fl fm m 1.1 fine
+ink fl fn m 1.1 fine
+ink fn fo m 1.1 fine
+ink fn fp m 1.1 fine
+ink fp fq m 1.1 fine
+ink fp fr m 1.1 fine
+ink fs ft I 1 fine
+ink ft fu I 1 fine
+ink fv fw I 1 fine
+ink fw fx I 1 fine
+ink fy fz m 1.1 fine
+ink ga gb m 1.1 fine
+ink gc gd m 1.1 fine
+ink ge gf m 1.1 fine
+ink go gp m 1.1 fine
+ink gp gq m 1.1 fine
+ink gp gr m 1.1 fine
+ink gr gs m 1.1 fine
+ink gr gt m 1.1 fine
+ink gt gu m 1.1 fine
+ink gt gg m 1.1 fine
+ink gg gj m 1.1 fine
+ink gg gv m 1.1 fine
+ink gw gn m 1.1 fine
+ink gx gl m 1.1 fine
+ink gl gm m 1.1 fine
+ink gl gy m 1.1 fine
+ink gz ha m 1.1 fine
+ink ha hb m 1.1 fine
+ink ha hc m 1.1 fine
+ink hc hd m 1.1 fine
+ink hc he m 1.1 fine
+ink he hf m 1.1 fine
+ink he hg m 1.1 fine
+ink hg hh m 1.1 fine
+ink hg hi m 1.1 fine
+ink hj hk m 1.1 fine
+ink hl hm m 1.1 fine
+ink hm hn m 1.1 fine
+ink hm ho m 1.1 fine
+ink ht hu m 1.1 fine
+ink hu hv m 1.1 fine
+ink hu hw m 1.1 fine
+ink hw hx m 1.1 fine
+ink hw hy m 1.1 fine
+ink hy hz m 1.1 fine
+ink hy hp m 1.1 fine
+ink hp ia m 1.1 fine
+ink hp hq m 1.1 fine
+ink hq ib m 1.1 fine
+ink hq ic m 1.1 fine
+ink id ie m 1.1 fine
+ink if ig m 1.1 fine
+ink ig ih m 1.1 fine
+ink ig ii m 1.1 fine
+ink ii ij m 1.1 fine
+ink ii ik m 1.1 fine
+ink il im m 1.1 fine
+ink im in m 1.1 fine
+ink im ip m 1.1 fine
+ink ip iq m 1.1 fine
+ink ip ir m 1.1 fine
+ink ir is m 1.1 fine
+ink ir it m 1.1 fine
+ink iu iv m 1.1 fine
+ink iv iw m 1.1 fine
+ink iv ix m 1.1 fine
+ink ix iy m 1.1 fine
+ink ix iz m 1.1 fine
+ink ja jb I 1 fine
+ink jb jc I 1 fine
+ink jd je I 1 fine
+ink je jf I 1 fine
+
+solid smithy_3
+corner a 19.9 42.6 143.1
+corner b 14.6 42.6 136.2
+corner c 21.3 42.6 132.3
+corner d 24.3 42.6 136.1
+corner e 13 42.6 127.1
+corner f 20.5 42.6 127.4
+corner g 15.6 42.6 118.1
+corner h 21.9 42.6 122.5
+corner i 21.7 42.6 111.6
+corner j 25.2 42.6 118.9
+corner k 29.8 42.6 109.2
+corner l 29.6 42.6 117.6
+corner m 37.8 42.6 111.5
+corner n 34 42.6 118.8
+corner o 43.7 42.6 117.9
+corner p 37.2 42.6 122.3
+corner q 45.9 42.6 126.8
+corner r 38.4 42.6 127.2
+corner s 44 42.6 135.9
+corner t 37.4 42.6 132.2
+corner u 38.3 42.6 142.9
+corner v 34.3 42.6 136
+corner w 16.7 43.2 126.2
+corner x 16.7 43.2 128.2
+corner y 18.7 43.2 119.3
+corner z 18.7 43.2 121.3
+corner ba 40.5 43.2 119.1
+corner bb 40.4 43.2 121.1
+corner bc 42.2 43.2 126
+corner bd 42.2 43.2 128
+corner be -27.4 -46.5 243.2
+corner bf 29.6 -46.5 242.7
+corner bg 29.5 -46.5 251.7
+corner bh -27.5 -46.5 252.2
+corner bi 29.6 -3.5 242.7
+corner bj 29.5 -3.5 251.7
+corner bk -27.4 -3.5 243.2
+corner bl -27.5 -3.5 252.2
+corner bm -20.5 -39.5 252.7
+corner bn 22.5 -39.5 252.2
+corner bo 22.5 -10.5 252.2
+corner bp -20.5 -10.5 252.7
+corner bq 26.6 81.1 0
+corner br 17.9 88 0
+corner bs 17.5 86.5 6
+corner bt 25.3 80.4 6
+corner bu 6.9 86.6 0
+corner bv 7.6 85.3 6
+corner bw 0 77.9 0
+corner bx 1.5 77.5 6
+corner by 1.4 66.9 0
+corner bz 2.7 67.6 6
+corner ca 10.1 60 0
+corner cb 10.5 61.5 6
+corner cc 21.1 61.4 0
+corner cd 20.4 62.7 6
+corner ce 28 70.1 0
+corner cf 26.5 70.5 6
+corner cg 17.4 86 23
+corner ch 24.9 80.1 23
+corner ci 7.9 84.9 23
+corner cj 2 77.4 23
+corner ck 3.1 67.9 23
+corner cl 10.6 62 23
+corner cm 20.1 63.1 23
+corner cn 26 70.6 23
+corner co 25.5 80.5 18
+corner cp 17.6 86.7 18
+corner cq 7.5 85.5 18
+corner cr 1.3 77.6 18
+corner cs 2.5 67.5 18
+corner ct 10.4 61.3 18
+corner cu 20.5 62.5 18
+corner cv 26.7 70.4 18
+corner cw 3.9 65.7 23
+corner cx 25.8 68.4 23
+corner cy 25.8 68.4 26
+corner cz 3.9 65.7 26
+corner da 24.1 82.3 23
+corner db 24.1 82.3 26
+corner dc 2.2 79.6 23
+corner dd 2.2 79.6 26
+corner de 19.9 70.7 30
+corner df 9 69.4 30
+corner dg 19 78.6 30
+corner dh 8.1 77.3 30
+corner di 19.9 70.7 33
+corner dj 9 69.4 33
+corner dk 19 78.6 33
+corner dl 8.1 77.3 33
+corner dm 26.7 69 37
+corner dn 2.9 66.1 37
+corner do 25.1 81.9 37
+corner dp 1.3 79 37
+corner dq 26.7 69 43.5
+corner dr 2.9 66.1 43.5
+corner ds 25.1 81.9 43.5
+corner dt 1.3 79 43.5
+corner du 2.7 67.6 43
+corner dv 1.5 77.5 43
+corner dw -13.8 70.6 42
+corner dx 2.1 72.6 36.5
+corner dy 16.4 78.3 43.2
+corner dz 20.3 80.8 43.2
+corner ea 25.2 73.4 43.2
+corner eb 21.4 70.8 43.2
+corner ec 20.3 80.8 47.8
+corner ed 25.2 73.4 47.8
+corner ee 16.4 78.3 47.8
+corner ef 21.4 70.8 47.8
+corner eg 21.9 74.7 44.2
+corner eh 20.7 77 44.2
+corner ei 34.3 84.7 43.7
+corner ej 35.6 82.4 43.7
+corner ek 20.7 77 46.8
+corner el 34.4 84.7 46.3
+corner em 22 74.8 46.8
+corner en 35.7 82.5 46.3
+corner eo 11.8 76.3 44.2
+corner ep 8.8 77.4 44.2
+corner eq 6 76 44.2
+corner er 5.1 72.9 44.2
+corner es 6.7 70.2 44.2
+corner et 9.7 69.5 44.2
+corner eu 12.4 71.2 44.2
+corner ev 72.3 74.3 0
+corner ew 66.3 80.3 0
+corner ex 67.4 82.9 20
+corner ey 74.9 75.4 20
+corner ez 57.7 80.3 0
+corner fa 56.6 82.9 20
+corner fb 51.7 74.3 0
+corner fc 49.1 75.4 20
+corner fd 51.7 65.7 0
+corner fe 49.1 64.6 20
+corner ff 57.7 59.7 0
+corner fg 56.6 57.1 20
+corner fh 66.3 59.7 0
+corner fi 67.4 57.1 20
+corner fj 72.3 65.7 0
+corner fk 74.9 64.6 20
+corner fl 73.5 74.8 5.6
+corner fm 66.8 81.5 5.6
+corner fn 57.2 81.5 5.6
+corner fo 50.5 74.8 5.6
+corner fp 50.5 65.2 5.6
+corner fq 57.2 58.5 5.6
+corner fr 66.8 58.5 5.6
+corner fs 73.5 65.2 5.6
+corner ft 74.8 75.3 15.6
+corner fu 67.3 82.8 15.6
+corner fv 56.7 82.8 15.6
+corner fw 49.2 75.3 15.6
+corner fx 49.2 64.7 15.6
+corner fy 56.7 57.2 15.6
+corner fz 67.3 57.2 15.6
+corner ga 74.8 64.7 15.6
+corner gb 72.9 74.5 20.5
+corner gc 66.5 80.9 20.5
+corner gd 57.5 80.9 20.5
+corner ge 51.1 74.5 20.5
+corner gf 51.1 65.5 20.5
+corner gg 57.5 59.1 20.5
+corner gh 66.5 59.1 20.5
+corner gi 72.9 65.5 20.5
+corner gj 72.6 74.4 21.2
+corner gk 66.4 80.6 21.2
+corner gl 57.6 80.6 21.2
+corner gm 51.4 74.4 21.2
+corner gn 51.4 65.6 21.2
+corner go 57.6 59.4 21.2
+corner gp 66.4 59.4 21.2
+corner gq 72.6 65.6 21.2
+corner gr -78.2 43.4 25.9
+corner gs -61.1 41.6 32.7
+corner gt -79.2 43.1 26.9
+corner gu -72.2 38.7 43.5
+corner gv -80.8 43.1 26.9
+corner gw -87.8 38.7 43.5
+corner gx -81.8 43.4 25.9
+corner gy -98.9 41.6 32.7
+corner gz -81.8 43.8 24.4
+corner ha -98.9 45.6 17.6
+corner hb -80.8 44 23.4
+corner hc -87.8 48.4 6.9
+corner hd -79.2 44 23.4
+corner he -72.2 48.4 6.9
+corner hf -78.2 43.8 24.4
+corner hg -61.1 45.6 17.6
+corner hh -55 46 25.8
+corner hi -57.5 43.2 36.3
+corner hj -62.4 43.8 34
+corner hk -60.5 46 25.8
+corner hl -64.4 41 44.7
+corner hm -67.8 42.1 40.5
+corner hn -74.4 39.7 49.4
+corner ho -75.7 41.1 44.2
+corner hp -85.6 39.7 49.4
+corner hq -84.3 41.1 44.2
+corner hr -95.6 41 44.7
+corner hs -92.2 42.1 40.5
+corner ht -102.5 43.2 36.3
+corner hu -97.6 43.8 34
+corner hv -105 46 25.8
+corner hw -99.5 46 25.8
+corner hx -102.5 48.8 15.3
+corner hy -97.6 48.2 17.6
+corner hz -95.6 51 6.9
+corner ia -92.2 49.9 11.1
+corner ib -85.6 52.3 2.2
+corner ic -84.3 50.9 7.4
+corner id -74.4 52.3 2.2
+corner ie -75.7 50.9 7.4
+corner if -64.4 51 6.9
+corner ig -67.8 49.9 11.1
+corner ih -57.5 48.8 15.3
+corner ii -62.4 48.2 17.6
+corner ij -55 41.2 24.5
+corner ik -57.5 38.4 35
+corner il -62.4 39 32.7
+corner im -60.5 41.2 24.5
+corner in -64.4 36.1 43.4
+corner io -67.8 37.2 39.3
+corner ip -74.4 34.9 48.1
+corner iq -75.7 36.3 42.9
+corner ir -85.6 34.9 48.1
+corner is -84.3 36.3 42.9
+corner it -95.6 36.1 43.4
+corner iu -92.2 37.2 39.3
+corner iv -102.5 38.4 35
+corner iw -97.6 39 32.7
+corner ix -105 41.2 24.5
+corner iy -99.5 41.2 24.5
+corner iz -102.5 43.9 14
+corner ja -97.6 43.3 16.3
+corner jb -95.6 46.2 5.6
+corner jc -92.2 45.1 9.8
+corner jd -85.6 47.4 1
+corner je -84.3 46 6.1
+corner jf -74.4 47.4 1
+corner jg -75.7 46 6.1
+corner jh -64.4 46.2 5.6
+corner ji -67.8 45.1 9.8
+corner jj -57.5 43.9 14
+corner jk -62.4 43.3 16.3
+triangle a b c m
+triangle a c d m
+triangle b e f m
+triangle b f c m
+triangle e g h m
+triangle e h f m
+triangle g i j m
+triangle g j h m
+triangle i k l m
+triangle i l j m
+triangle k m n m
+triangle k n l m
+triangle m o p m
+triangle m p n m
+triangle o q r m
+triangle o r p m
+triangle q s t m
+triangle q t r m
+triangle s u v m
+triangle s v t m
+ink edges I 1.1
+triangle be bf bg 4
+triangle be bg bh 4
+triangle bf bi bj 4
+triangle bf bj bg 4
+triangle bi bk bl 4
+triangle bi bl bj 4
+triangle bk be bh 4
+triangle bk bh bl 4
+triangle be bf bi 4
+triangle be bi bk 4
+triangle bh bg bj 4
+triangle bh bj bl 4
+ink edges I 1.1
+triangle bm bn bo I
+triangle bm bo bp I
+ink edges I 1.1
+triangle bq br bs w nudge 0 2
+triangle bq bs bt w nudge 0 2
+triangle br bu bv w nudge 0 2
+triangle br bv bs w nudge 0 2
+triangle bu bw bx w nudge 0 2
+triangle bu bx bv w nudge 0 2
+triangle bw by bz w nudge 0 2
+triangle bw bz bx w nudge 0 2
+triangle by ca cb w nudge 0 2
+triangle by cb bz w nudge 0 2
+triangle ca cc cd w nudge 0 2
+triangle ca cd cb w nudge 0 2
+triangle cc ce cf w nudge 0 2
+triangle cc cf cd w nudge 0 2
+triangle ce bq bt w nudge 0 2
+triangle ce bt cf w nudge 0 2
+triangle bt bs cg w nudge 0 2
+triangle bt cg ch w nudge 0 2
+triangle bs bv ci w nudge 0 2
+triangle bs ci cg w nudge 0 2
+triangle bv bx cj w nudge 0 2
+triangle bv cj ci w nudge 0 2
+triangle bx bz ck w nudge 0 2
+triangle bx ck cj w nudge 0 2
+triangle bz cb cl w nudge 0 2
+triangle bz cl ck w nudge 0 2
+triangle cb cd cm w nudge 0 2
+triangle cb cm cl w nudge 0 2
+triangle cd cf cn w nudge 0 2
+triangle cd cn cm w nudge 0 2
+triangle cf bt ch w nudge 0 2
+triangle cf ch cn w nudge 0 2
+triangle ch cg ci w nudge 0 2
+triangle ch ci cj w nudge 0 2
+triangle ch cj ck w nudge 0 2
+triangle ch ck cl w nudge 0 2
+triangle ch cl cm w nudge 0 2
+triangle ch cm cn w nudge 0 2
+ink edges I 1.3 crease 50
+triangle cw cx cy n nudge 0 -8
+triangle cw cy cz n nudge 0 -8
+triangle cx da db n nudge 0 -8
+triangle cx db cy n nudge 0 -8
+triangle da dc dd n nudge 0 -8
+triangle da dd db n nudge 0 -8
+triangle dc cw cz n nudge 0 -8
+triangle dc cz dd n nudge 0 -8
+triangle cz cy de n nudge 0 -8
+triangle cz de df n nudge 0 -8
+triangle cy db dg n nudge 0 -8
+triangle cy dg de n nudge 0 -8
+triangle db dd dh n nudge 0 -8
+triangle db dh dg n nudge 0 -8
+triangle dd cz df n nudge 0 -8
+triangle dd df dh n nudge 0 -8
+triangle df de di n nudge 0 -8
+triangle df di dj n nudge 0 -8
+triangle de dg dk n nudge 0 -8
+triangle de dk di n nudge 0 -8
+triangle dg dh dl n nudge 0 -8
+triangle dg dl dk n nudge 0 -8
+triangle dh df dj n nudge 0 -8
+triangle dh dj dl n nudge 0 -8
+triangle dj di dm n nudge 0 -8
+triangle dj dm dn n nudge 0 -8
+triangle di dk do n nudge 0 -8
+triangle di do dm n nudge 0 -8
+triangle dk dl dp n nudge 0 -8
+triangle dk dp do n nudge 0 -8
+triangle dl dj dn n nudge 0 -8
+triangle dl dn dp n nudge 0 -8
+triangle dn dm dq n nudge 0 -8
+triangle dn dq dr n nudge 0 -8
+triangle dm do ds n nudge 0 -8
+triangle dm ds dq n nudge 0 -8
+triangle do dp dt n nudge 0 -8
+triangle do dt ds n nudge 0 -8
+triangle dp dn dr n nudge 0 -8
+triangle dp dr dt n nudge 0 -8
+triangle dr dq ds l nudge 0 4
+triangle dr ds dt l nudge 0 4
+triangle du dv dw l nudge 0 4
+triangle dv dx dw n nudge 0 -8
+triangle du dx dw n nudge 0 -8
+ink edges I 1.4
+triangle dy dz ea m
+triangle dy ea eb m
+triangle dz ec ed m
+triangle dz ed ea m
+triangle ec ee ef m
+triangle ec ef ed m
+triangle ee dy eb m
+triangle ee eb ef m
+triangle dy dz ec m
+triangle dy ec ee m
+triangle eb ea ed m
+triangle eb ed ef m
+ink edges I 1.1
+triangle eg eh ei w nudge 4 10
+triangle eg ei ej w nudge 4 10
+triangle eh ek el w nudge 4 10
+triangle eh el ei w nudge 4 10
+triangle ek em en w nudge 4 10
+triangle ek en el w nudge 4 10
+triangle em eg ej w nudge 4 10
+triangle em ej en w nudge 4 10
+triangle eg eh ek w nudge 4 10
+triangle eg ek em w nudge 4 10
+triangle ej ei el w nudge 4 10
+triangle ej el en w nudge 4 10
+ink edges I 1.1
+triangle ev ew ex w nudge 4 10
+triangle ev ex ey w nudge 4 10
+triangle ew ez fa w nudge 4 10
+triangle ew fa ex w nudge 4 10
+triangle ez fb fc w nudge 4 10
+triangle ez fc fa w nudge 4 10
+triangle fb fd fe w nudge 4 10
+triangle fb fe fc w nudge 4 10
+triangle fd ff fg w nudge 4 10
+triangle fd fg fe w nudge 4 10
+triangle ff fh fi w nudge 4 10
+triangle ff fi fg w nudge 4 10
+triangle fh fj fk w nudge 4 10
+triangle fh fk fi w nudge 4 10
+triangle fj ev ey w nudge 4 10
+triangle fj ey fk w nudge 4 10
+triangle ey ex fa w nudge 4 10
+triangle ey fa fc w nudge 4 10
+triangle ey fc fe w nudge 4 10
+triangle ey fe fg w nudge 4 10
+triangle ey fg fi w nudge 4 10
+triangle ey fi fk w nudge 4 10
+ink edges I 1.3 crease 50
+triangle gb gc gd u nudge 0 4
+triangle gb gd ge u nudge 0 4
+triangle gb ge gf u nudge 0 4
+triangle gb gf gg u nudge 0 4
+triangle gb gg gh u nudge 0 4
+triangle gb gh gi u nudge 0 4
+ink none
+triangle gj gk gl b nudge 0 2
+triangle gj gl gm b nudge 0 2
+triangle gj gm gn b nudge 0 2
+triangle gj gn go b nudge 0 2
+triangle gj go gp b nudge 0 2
+triangle gj gp gq b nudge 0 2
+ink none
+triangle hh hi hj w nudge 4 10
+triangle hh hj hk w nudge 4 10
+triangle hi hl hm w nudge 4 10
+triangle hi hm hj w nudge 4 10
+triangle hl hn ho w nudge 4 10
+triangle hl ho hm w nudge 4 10
+triangle hn hp hq w nudge 4 10
+triangle hn hq ho w nudge 4 10
+triangle hp hr hs w nudge 4 10
+triangle hp hs hq w nudge 4 10
+triangle hr ht hu w nudge 4 10
+triangle hr hu hs w nudge 4 10
+triangle ht hv hw w nudge 4 10
+triangle ht hw hu w nudge 4 10
+triangle hv hx hy w nudge 4 10
+triangle hv hy hw w nudge 4 10
+triangle hx hz ia w nudge 4 10
+triangle hx ia hy w nudge 4 10
+triangle hz ib ic w nudge 4 10
+triangle hz ic ia w nudge 4 10
+triangle ib id ie w nudge 4 10
+triangle ib ie ic w nudge 4 10
+triangle id if ig w nudge 4 10
+triangle id ig ie w nudge 4 10
+triangle if ih ii w nudge 4 10
+triangle if ii ig w nudge 4 10
+triangle ih hh hk w nudge 4 10
+triangle ih hk ii w nudge 4 10
+triangle ij ik il w nudge 4 10
+triangle ij il im w nudge 4 10
+triangle ik in io w nudge 4 10
+triangle ik io il w nudge 4 10
+triangle in ip iq w nudge 4 10
+triangle in iq io w nudge 4 10
+triangle ip ir is w nudge 4 10
+triangle ip is iq w nudge 4 10
+triangle ir it iu w nudge 4 10
+triangle ir iu is w nudge 4 10
+triangle it iv iw w nudge 4 10
+triangle it iw iu w nudge 4 10
+triangle iv ix iy w nudge 4 10
+triangle iv iy iw w nudge 4 10
+triangle ix iz ja w nudge 4 10
+triangle ix ja iy w nudge 4 10
+triangle iz jb jc w nudge 4 10
+triangle iz jc ja w nudge 4 10
+triangle jb jd je w nudge 4 10
+triangle jb je jc w nudge 4 10
+triangle jd jf jg w nudge 4 10
+triangle jd jg je w nudge 4 10
+triangle jf jh ji w nudge 4 10
+triangle jf ji jg w nudge 4 10
+triangle jh jj jk w nudge 4 10
+triangle jh jk ji w nudge 4 10
+triangle jj ij im w nudge 4 10
+triangle jj im jk w nudge 4 10
+triangle hh hi ik w nudge 4 10
+triangle hh ik ij w nudge 4 10
+triangle hi hl in w nudge 4 10
+triangle hi in ik w nudge 4 10
+triangle hl hn ip w nudge 4 10
+triangle hl ip in w nudge 4 10
+triangle hn hp ir w nudge 4 10
+triangle hn ir ip w nudge 4 10
+triangle hp hr it w nudge 4 10
+triangle hp it ir w nudge 4 10
+triangle hr ht iv w nudge 4 10
+triangle hr iv it w nudge 4 10
+triangle ht hv ix w nudge 4 10
+triangle ht ix iv w nudge 4 10
+triangle hv hx iz w nudge 4 10
+triangle hv iz ix w nudge 4 10
+triangle hx hz jb w nudge 4 10
+triangle hx jb iz w nudge 4 10
+triangle hz ib jd w nudge 4 10
+triangle hz jd jb w nudge 4 10
+triangle ib id jf w nudge 4 10
+triangle ib jf jd w nudge 4 10
+triangle id if jh w nudge 4 10
+triangle id jh jf w nudge 4 10
+triangle if ih jj w nudge 4 10
+triangle if jj jh w nudge 4 10
+triangle ih hh ij w nudge 4 10
+triangle ih ij jj w nudge 4 10
+triangle hk hj il w nudge 4 10
+triangle hk il im w nudge 4 10
+triangle hj hm io w nudge 4 10
+triangle hj io il w nudge 4 10
+triangle hm ho iq w nudge 4 10
+triangle hm iq io w nudge 4 10
+triangle ho hq is w nudge 4 10
+triangle ho is iq w nudge 4 10
+triangle hq hs iu w nudge 4 10
+triangle hq iu is w nudge 4 10
+triangle hs hu iw w nudge 4 10
+triangle hs iw iu w nudge 4 10
+triangle hu hw iy w nudge 4 10
+triangle hu iy iw w nudge 4 10
+triangle hw hy ja w nudge 4 10
+triangle hw ja iy w nudge 4 10
+triangle hy ia jc w nudge 4 10
+triangle hy jc ja w nudge 4 10
+triangle ia ic je w nudge 4 10
+triangle ia je jc w nudge 4 10
+triangle ic ie jg w nudge 4 10
+triangle ic jg je w nudge 4 10
+triangle ie ig ji w nudge 4 10
+triangle ie ji jg w nudge 4 10
+triangle ig ii jk w nudge 4 10
+triangle ig jk ji w nudge 4 10
+triangle ii hk im w nudge 4 10
+triangle ii im jk w nudge 4 10
+ink edges I 1.2 crease 50
+ink w x P 2 fine
+ink y z P 2 fine
+ink ba bb P 2 fine
+ink bc bd P 2 fine
+ink co cp I 1.6 fine
+ink cp cq I 1.6 fine
+ink cq cr I 1.6 fine
+ink cr cs I 1.6 fine
+ink cs ct I 1.6 fine
+ink ct cu I 1.6 fine
+ink cu cv I 1.6 fine
+ink cv co I 1.6 fine
+ink eo ep O 2.2
+ink ep eq O 2.2
+ink eq er O 2.2
+ink er es O 2.2
+ink es et O 2.2
+ink et eu O 2.2
+ink fl fm I 1.6 fine
+ink fm fn I 1.6 fine
+ink fn fo I 1.6 fine
+ink fo fp I 1.6 fine
+ink fp fq I 1.6 fine
+ink fq fr I 1.6 fine
+ink fr fs I 1.6 fine
+ink fs fl I 1.6 fine
+ink ft fu I 1.6 fine
+ink fu fv I 1.6 fine
+ink fv fw I 1.6 fine
+ink fw fx I 1.6 fine
+ink fx fy I 1.6 fine
+ink fy fz I 1.6 fine
+ink fz ga I 1.6 fine
+ink ga ft I 1.6 fine
+ink gr gs w 3.4
+ink gt gu w 3.4
+ink gv gw w 3.4
+ink gx gy w 3.4
+ink gz ha w 3.4
+ink hb hc w 3.4
+ink hd he w 3.4
+ink hf hg w 3.4
+
+solid smithy_4
+corner a -74.5 38.2 26.1
+corner b -77.7 37.3 29.2
+corner c -77.7 47 31.8
+corner d -74.5 47.8 28.7
+corner e -82.3 37.3 29.2
+corner f -82.3 47 31.8
+corner g -85.5 38.2 26.1
+corner h -85.5 47.8 28.7
+corner i -85.5 39.3 21.7
+corner j -85.5 49 24.2
+corner k -82.3 40.2 18.5
+corner l -82.3 49.8 21.1
+corner m -77.7 40.2 18.5
+corner n -77.7 49.8 21.1
+corner o -74.5 39.3 21.7
+corner p -74.5 49 24.2
+corner q 120.2 66.8 0.8
+corner r 109 78.6 0.8
+corner s 106.9 69.7 10
+corner t 112.2 62.7 10
+corner u 94.8 78.9 0.8
+corner v 96.8 72.1 10
+corner w 85.5 68.3 0.8
+corner x 93 63.1 10
+corner y 88.2 50.8 0.8
+corner z 94.5 54.3 10
+corner ba 101.6 43 0.8
+corner bb 101.7 50.2 10
+corner bc 114.9 48.5 0.8
+corner bd 106.7 54.5 10
+corner be 100 61 17
+triangle a b c w
+triangle a c d w
+triangle b e f w
+triangle b f c w
+triangle e g h w
+triangle e h f w
+triangle g i j w
+triangle g j h w
+triangle i k l w
+triangle i l j w
+triangle k m n w
+triangle k n l w
+triangle m o p w
+triangle m p n w
+triangle o a d w
+triangle o d p w
+triangle d c f m nudge 0 8
+triangle d f h m nudge 0 8
+triangle d h j m nudge 0 8
+triangle d j l m nudge 0 8
+triangle d l n m nudge 0 8
+triangle d n p m nudge 0 8
+triangle a b e m nudge 0 8
+triangle a e g m nudge 0 8
+triangle a g i m nudge 0 8
+triangle a i k m nudge 0 8
+triangle a k m m nudge 0 8
+triangle a m o m nudge 0 8
+ink edges I 1.2 crease 50
+triangle q r s m nudge 0 -10
+triangle q s t m nudge 0 -10
+triangle r u v m nudge 0 -10
+triangle r v s m nudge 0 -10
+triangle u w x m nudge 0 -10
+triangle u x v m nudge 0 -10
+triangle w y z m nudge 0 -10
+triangle w z x m nudge 0 -10
+triangle y ba bb m nudge 0 -10
+triangle y bb z m nudge 0 -10
+triangle ba bc bd m nudge 0 -10
+triangle ba bd bb m nudge 0 -10
+triangle bc q t m nudge 0 -10
+triangle bc t bd m nudge 0 -10
+triangle t s be m nudge 0 -6
+triangle s v be m nudge 0 -6
+triangle v x be m nudge 0 -6
+triangle x z be m nudge 0 -6
+triangle z bb be m nudge 0 -6
+triangle bb bd be m nudge 0 -6
+triangle bd t be m nudge 0 -6
+ink edges I 1.1

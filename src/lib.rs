@@ -12,15 +12,23 @@
 
 pub mod build;
 pub mod curve;
+pub mod field_view;
+pub mod fields;
 pub mod ground;
+pub mod heard;
+pub mod hills;
 pub mod homes;
 pub mod house_view;
 pub mod ledger;
+pub mod life;
 pub mod menu;
 pub mod needs;
+pub mod page;
+pub mod people;
 pub mod river;
 pub mod road_view;
 pub mod roads;
+pub mod save;
 pub mod shapes;
 pub mod site;
 pub mod town;
@@ -30,8 +38,11 @@ use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use build::Build;
+use page::{Deed, Page};
 use needs::{Building, ServiceTuning};
+use people::People;
 use roads::{Refusal, RoadSize};
+use save::Kept;
 use homes::Kind;
 use site::Unfit;
 use town::Town;
@@ -49,6 +60,15 @@ pub struct RoadTuning {
     pub width: f32,
     pub gap: f32,
     pub pace: f32,
+}
+
+/// The fields.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FieldTuning {
+    /// How many squares of one feed a family, and how far a mill can be.
+    pub tiles: f32,
+    pub reach: f32,
 }
 
 /// The numbers a person tunes while watching.
@@ -70,6 +90,7 @@ pub struct Tuning {
     pub shadow_steps: i32,
     pub house_every: f32,
     pub river: bool,
+    pub hills: bool,
     pub needs: bool,
     pub patience: f32,
     pub come_after: f32,
@@ -89,6 +110,19 @@ pub struct Tuning {
     pub market: ServiceTuning,
     pub chapel: ServiceTuning,
     pub guildhall: ServiceTuning,
+    pub watermill: ServiceTuning,
+    pub fishery: ServiceTuning,
+    pub smithy: ServiceTuning,
+    pub quarry: ServiceTuning,
+    pub inn: ServiceTuning,
+    pub square: ServiceTuning,
+    pub garden: ServiceTuning,
+    pub orchard: ServiceTuning,
+    pub cross: ServiceTuning,
+    pub field: FieldTuning,
+    /// The families more that a windmill feeds within so far of a hill.
+    pub windy: u32,
+    pub windy_reach: f32,
 }
 
 impl Tuning {
@@ -99,6 +133,15 @@ impl Tuning {
             Building::Market => &self.market,
             Building::Chapel => &self.chapel,
             Building::Guildhall => &self.guildhall,
+            Building::Watermill => &self.watermill,
+            Building::Fishery => &self.fishery,
+            Building::Smithy => &self.smithy,
+            Building::Quarry => &self.quarry,
+            Building::Inn => &self.inn,
+            Building::Square => &self.square,
+            Building::Garden => &self.garden,
+            Building::Orchard => &self.orchard,
+            Building::Cross => &self.cross,
         }
     }
 }
@@ -130,6 +173,18 @@ pub enum Event {
     FamilyLeft { house: u32 },
     Placed { id: u32, building: Building },
     NotPlaced { why: Unfit },
+    FieldSown { id: u32 },
+    FieldGone { id: u32 },
+    /// What the town has done is painted in the margin.
+    Painted { deed: Deed },
+    ToolTaken,
+    LeafTurned,
+    /// The bell of a chapel, for the hours.
+    Bell,
+    /// A blackbird, now and then.
+    Bird,
+    /// The town is written down, as it is every minute.
+    Kept,
 }
 
 /// The whole state of the game.
@@ -137,9 +192,22 @@ pub enum Event {
 pub struct World {
     pub rng: Rng,
     pub tuning: Tuning,
+    /// What the town is called.
+    pub name: String,
+    /// The steps since it was last kept.
+    pub unkept: u32,
     pub view: View,
     pub town: Town,
+    /// Who is out in the streets, for the eye alone.
+    pub people: People,
+    /// The border of the page and what is painted in its margin.
+    pub page: Page,
+    /// The steps since the window opened, which the music goes by.
+    pub beat: u32,
     pub build: Build,
+    /// How fast time goes, by its place in [`PACES`], and whether it is stopped.
+    pub pace: u8,
+    pub stopped: bool,
     /// The last step's input, for what is pressed anew.
     pub prev: Input,
 }
@@ -148,6 +216,35 @@ const TURN_LEFT: Act = Act::of(World::ACTIONS, "turn_left");
 const TURN_RIGHT: Act = Act::of(World::ACTIONS, "turn_right");
 const ZOOM_IN: Act = Act::of(World::ACTIONS, "zoom_in");
 const ZOOM_OUT: Act = Act::of(World::ACTIONS, "zoom_out");
+const PAUSE: Act = Act::of(World::ACTIONS, "pause");
+const FASTER: Act = Act::of(World::ACTIONS, "faster");
+
+/// The steps from one time the town is kept to the next.
+const KEEP: u32 = 60 * 60;
+
+/// The steps from one ringing of a chapel's bell to the next.
+const HOUR: u32 = 170 * 60;
+
+/// The steps from one time a bird may sing to the next.
+const BIRD: u32 = 41 * 60;
+
+/// How many steps of the town a step of the game is, by the pace that is chosen. The
+/// first stops it.
+pub const PACES: [u32; 4] = [0, 1, 2, 4];
+
+impl World {
+    /// The place in [`PACES`] of how fast time goes.
+    pub fn pace_now(&self) -> usize {
+        if self.stopped { 0 } else { usize::from(self.pace) }
+    }
+
+    fn set_pace(&mut self, pace: usize) {
+        self.stopped = pace == 0;
+        if pace > 0 {
+            self.pace = pace as u8;
+        }
+    }
+}
 
 impl Game for World {
     const NAME: &'static str = "inkstead";
@@ -161,6 +258,8 @@ impl Game for World {
     /// The mouse wheel.
     const KEYS: bool = true;
     const POINTER: bool = true;
+    const SLOTS: u32 = 3;
+    const SAVE_ANYWHERE: bool = true;
     /// The owner, 2026-12-28: it is not for phones.
     const TOUCH: Touch = Touch::NoPhones;
 
@@ -170,16 +269,17 @@ impl Game for World {
         Action::new("turn_right", "Turn right").key(Bind::E).pad(Bind::PadRB),
         Action::new("zoom_in", "Zoom in").key(Bind::R).pad(Bind::PadRT),
         Action::new("zoom_out", "Zoom out").key(Bind::F).pad(Bind::PadLT),
-        Action::new("footpath", "Footpath").key(Bind::Digit1),
-        Action::new("lane", "Lane").key(Bind::Digit2),
-        Action::new("high_street", "High street").key(Bind::Digit3),
-        Action::new("remove", "Remove").key(Bind::Digit4),
+        Action::new("next_tab", "Next leaf of the menu").key(Bind::Tab),
+        Action::new("card_1", "First card").key(Bind::Digit1),
+        Action::new("card_2", "Second card").key(Bind::Digit2),
+        Action::new("card_3", "Third card").key(Bind::Digit3),
+        Action::new("card_4", "Fourth card").key(Bind::Digit4),
+        Action::new("card_5", "Fifth card").key(Bind::Digit5),
+        Action::new("card_6", "Sixth card").key(Bind::Digit6),
+        Action::new("remove", "Remove").key(Bind::X),
         Action::new("curved", "Curved roads").key(Bind::C),
-        Action::new("well", "Well").key(Bind::Digit5),
-        Action::new("mill", "Mill").key(Bind::Digit6),
-        Action::new("market", "Market").key(Bind::Digit7),
-        Action::new("chapel", "Chapel").key(Bind::Digit8),
-        Action::new("guildhall", "Guildhall").key(Bind::Digit9),
+        Action::new("pause", "Stop time").key(Bind::Space),
+        Action::new("faster", "Faster time").key(Bind::T),
     ];
 
     /// Every file in `assets/`, by its path from that folder, embedded with
@@ -198,6 +298,10 @@ impl Game for World {
             bytes: include_bytes!("../assets/barn.mesh"),
         },
         AssetFile {
+            name: "birds.wav",
+            bytes: include_bytes!("../assets/birds.wav"),
+        },
+        AssetFile {
             name: "bridge.mesh",
             bytes: include_bytes!("../assets/bridge.mesh"),
         },
@@ -210,8 +314,28 @@ impl Game for World {
             bytes: include_bytes!("../assets/cottage.mesh"),
         },
         AssetFile {
+            name: "crops.mesh",
+            bytes: include_bytes!("../assets/crops.mesh"),
+        },
+        AssetFile {
+            name: "cross.mesh",
+            bytes: include_bytes!("../assets/cross.mesh"),
+        },
+        AssetFile {
+            name: "farmyard.mesh",
+            bytes: include_bytes!("../assets/farmyard.mesh"),
+        },
+        AssetFile {
             name: "field.mesh",
             bytes: include_bytes!("../assets/field.mesh"),
+        },
+        AssetFile {
+            name: "fishery.mesh",
+            bytes: include_bytes!("../assets/fishery.mesh"),
+        },
+        AssetFile {
+            name: "garden.mesh",
+            bytes: include_bytes!("../assets/garden.mesh"),
         },
         AssetFile {
             name: "ground.mesh",
@@ -220,6 +344,14 @@ impl Game for World {
         AssetFile {
             name: "guildhall.mesh",
             bytes: include_bytes!("../assets/guildhall.mesh"),
+        },
+        AssetFile {
+            name: "hills.mesh",
+            bytes: include_bytes!("../assets/hills.mesh"),
+        },
+        AssetFile {
+            name: "inn.mesh",
+            bytes: include_bytes!("../assets/inn.mesh"),
         },
         AssetFile {
             name: "kit_extras.mesh",
@@ -238,12 +370,44 @@ impl Game for World {
             bytes: include_bytes!("../assets/market.mesh"),
         },
         AssetFile {
+            name: "orchard.mesh",
+            bytes: include_bytes!("../assets/orchard.mesh"),
+        },
+        AssetFile {
+            name: "page.mesh",
+            bytes: include_bytes!("../assets/page.mesh"),
+        },
+        AssetFile {
+            name: "people.mesh",
+            bytes: include_bytes!("../assets/people.mesh"),
+        },
+        AssetFile {
+            name: "quarry.mesh",
+            bytes: include_bytes!("../assets/quarry.mesh"),
+        },
+        AssetFile {
+            name: "river.wav",
+            bytes: include_bytes!("../assets/river.wav"),
+        },
+        AssetFile {
             name: "shop.mesh",
             bytes: include_bytes!("../assets/shop.mesh"),
         },
         AssetFile {
             name: "slated.mesh",
             bytes: include_bytes!("../assets/slated.mesh"),
+        },
+        AssetFile {
+            name: "smithy.mesh",
+            bytes: include_bytes!("../assets/smithy.mesh"),
+        },
+        AssetFile {
+            name: "sounds.toml",
+            bytes: include_bytes!("../assets/sounds.toml"),
+        },
+        AssetFile {
+            name: "square.mesh",
+            bytes: include_bytes!("../assets/square.mesh"),
         },
         AssetFile {
             name: "thatched.mesh",
@@ -260,6 +424,18 @@ impl Game for World {
         AssetFile {
             name: "tree.mesh",
             bytes: include_bytes!("../assets/tree.mesh"),
+        },
+        AssetFile {
+            name: "tune_day.wav",
+            bytes: include_bytes!("../assets/tune_day.wav"),
+        },
+        AssetFile {
+            name: "tune_town.wav",
+            bytes: include_bytes!("../assets/tune_town.wav"),
+        },
+        AssetFile {
+            name: "watermill.mesh",
+            bytes: include_bytes!("../assets/watermill.mesh"),
         },
         AssetFile {
             name: "well.mesh",
@@ -281,30 +457,79 @@ impl Game for World {
         World {
             rng,
             tuning,
+            name: save::name_of(seed),
+            unkept: 0,
+            page: Page::default(),
+            beat: 0,
             view: View {
                 at: vec2(0.0, 0.0),
                 around: 0.07,
                 zoom: 0.55,
             },
             town,
+            people: People::new(seed),
             build: Build::default(),
+            pace: 1,
+            stopped: false,
             prev: Input::NONE,
         }
     }
 
     fn step(&mut self, input: &Input, events: &mut Vec<Event>) {
         let tuning = &self.tuning;
+        let before = events.len();
         // The pointer is on the frame the player saw, drawn before the view moves.
         let hover = input.pointer.and_then(|pixel| self.view.ground_at(tuning, pixel));
         let eye = self.view.camera(tuning).from;
         // What removes looks past the homes, which it does not take.
         let taking = self.build.tool == Some(build::Tool::TakeUp);
         let over = hover.and_then(|to| self.town.seen(eye, to, taking));
-        let on = (&mut self.town, tuning);
+        let on = (self.name.as_str(), &mut self.town, tuning);
         self.build.step(input, &self.prev, (hover, over), on, events);
-        self.town.step(tuning, &mut self.rng, events);
+        let times = PACES[self.pace_now()];
+        if times == 0 {
+            // What is built while time stands is seen, though nobody comes to it.
+            self.town.build_up();
+            self.people.mend_for(&self.town, &events[before..]);
+        }
+        let mut told = before;
+        for _ in 0..times {
+            self.town.step(&self.tuning, &mut self.rng, events);
+            self.people.step(&self.town, &self.tuning, &events[told..]);
+            told = events.len();
+        }
+        self.page.step(&self.town, events);
+        self.beat = self.beat.wrapping_add(1);
+        let rings = self.beat.is_multiple_of(HOUR) && self.town.placed(Building::Chapel) > 0;
+        if rings {
+            events.push(Event::Bell);
+        }
+        if self.beat % BIRD == BIRD / 2 && view::chance(self.beat / BIRD, 91) < 0.6 {
+            events.push(Event::Bird);
+        }
+        self.unkept += 1;
+        if self.unkept >= KEEP {
+            self.unkept = 0;
+            events.push(Event::Kept);
+        }
+        let pressed = input.newly_pressed(&self.prev);
+        if pressed.held(PAUSE) {
+            self.stopped = !self.stopped;
+        }
+        if pressed.held(FASTER) {
+            self.set_pace(self.pace_now() % (PACES.len() - 1) + 1);
+        }
+        // A road that waits for its bend has the whole of the canvas.
+        let bending = self.build.draft.as_ref().is_some_and(|draft| draft.end.is_some());
+        if pressed.mouse_left
+            && !bending
+            && let Some(pace) = input.pointer.and_then(menu::pace_at)
+        {
+            self.set_pace(pace);
+        }
         self.prev = *input;
 
+        let tuning = &self.tuning;
         let held = |more: Act, less: Act| f32::from(input.held(more)) - f32::from(input.held(less));
         // A notch up is -1, and nearer.
         let zoom = held(ZOOM_OUT, ZOOM_IN) * tuning.zoom_speed * DT
@@ -320,6 +545,75 @@ impl Game for World {
         let speed = tuning.move_speed * self.view.distance(tuning) * DT;
         let to = self.view.at + (right * input.axis_x() - ahead * input.axis_y()) * speed;
         self.view.at = vec2(to.x.clamp(-LAND, LAND), to.y.clamp(-LAND, LAND));
+    }
+
+    fn saves(event: &Event) -> bool {
+        matches!(event, Event::Kept)
+    }
+
+    fn save(&self) -> Option<Save> {
+        Some(Save::of(&Kept {
+            name: self.name.clone(),
+            town: self.town.clone(),
+            view: self.view.clone(),
+            rng: self.rng.clone(),
+            pace: self.pace,
+            page: self.page.clone(),
+        }))
+    }
+
+    fn load(seed: u64, tuning: Tuning, save: &Save) -> Result<Self, String> {
+        let kept: Kept = save.read()?;
+        let world = World {
+            rng: kept.rng,
+            name: kept.name,
+            view: kept.view,
+            town: kept.town,
+            page: kept.page,
+            pace: kept.pace.clamp(1, PACES.len() as u8 - 1),
+            ..World::new(seed, tuning)
+        };
+        world.check_invariants()?;
+        Ok(world)
+    }
+
+    fn sound(event: &Event) -> Option<&'static str> {
+        heard::of(event)
+    }
+
+    fn voices(&self, _seat: u32, voices: &mut Voices) {
+        heard::voices(self, voices);
+    }
+
+    const MUSIC: &'static [&'static str] = &["tune_day", "tune_town"];
+
+    const ACHIEVEMENTS: &'static [Achievement] = &[
+        Achievement::of("village", "A Village", "Have 30 families"),
+        Achievement::of("harvest", "The Harvest", "Sow a hundred squares of field"),
+        Achievement::of("bridge", "The Bridge", "Lay a road over the river"),
+        Achievement::of("chapel", "The Chapel", "Build a chapel"),
+        Achievement::of("town", "A Town", "Have 80 families"),
+        Achievement::of("guildhall", "The Guildhall", "Build a guildhall"),
+        Achievement::of("border", "The Whole Page", "Have the border painted all round"),
+    ];
+
+    fn achievements(&self, _seat: u32, earned: &mut Earned) {
+        for (name, deed) in ["village", "harvest", "bridge", "chapel", "town", "guildhall"].into_iter().zip([
+            Deed::Village,
+            Deed::Harvest,
+            Deed::Bridge,
+            Deed::Chapel,
+            Deed::Town,
+            Deed::Guildhall,
+        ]) {
+            earned.when(name, self.page.has(deed));
+        }
+        earned.when("border", self.page.painted >= 1.0);
+    }
+
+    fn summary(&self) -> Option<String> {
+        let rank = self.town.rank.name().to_lowercase();
+        Some(format!("{}, {rank} of {}", self.name, self.town.count().families))
     }
 
     fn draw(&self, d: &mut DrawList) {

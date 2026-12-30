@@ -11,10 +11,14 @@ use inkstead::{Event, Tuning};
 
 /// The tuning of a green with no river, for what is not about it.
 pub fn flat() -> Tuning {
-    Tuning {
+    let mut tuning = Tuning {
         river: false,
+        hills: false,
         ..Tuning::default()
-    }
+    };
+    // Mills that need no field, but where one is what is tried.
+    tuning.mill.own = tuning.mill.serves;
+    tuning
 }
 
 const WIDE: f32 = 100.0;
@@ -156,6 +160,7 @@ fn random_towns(seeds: impl Iterator<Item = u64>) -> (u32, u32, usize) {
         house_every: 0.0,
         needs: false,
         river: false,
+        hills: false,
         ..Tuning::default()
     };
     let (mut laid, mut bowed, mut most) = (0, 0, 0);
@@ -222,6 +227,7 @@ fn houses_come_beside_a_road_until_it_is_full() {
         house_every: 0.8,
         needs: false,
         river: false,
+        hills: false,
         ..Tuning::default()
     };
     let mut rng = Rng::new(3);
@@ -357,6 +363,7 @@ fn the_gap_is_kept_between_two_houses_of_a_row() {
             house_every: 0.0,
             needs: false,
             river: false,
+            hills: false,
         ..Tuning::default()
         };
         tuning.path.gap = gap;
@@ -387,6 +394,7 @@ fn side_roads_do_not_empty_the_other_side() {
         house_every: 0.0,
         needs: false,
         river: false,
+        hills: false,
         ..Tuning::default()
     };
     let mut rng = Rng::new(1);
@@ -414,6 +422,7 @@ fn filled(seed: u64, roads: &[(RoadSize, Vec2, Vec2)]) -> Town {
         house_every: 0.0,
         needs: false,
         river: false,
+        hills: false,
         ..Tuning::default()
     };
     let mut rng = Rng::new(seed);

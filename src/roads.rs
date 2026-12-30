@@ -219,6 +219,7 @@ pub enum Refusal {
     AlongWater,
     /// It runs by the river, or meets another road there.
     NearWater,
+    OnHill,
 }
 
 impl Refusal {
@@ -234,6 +235,7 @@ impl Refusal {
             Refusal::InWater => "Keep its ends away from the river",
             Refusal::AlongWater => "Cross the river more squarely",
             Refusal::NearWater => "Keep farther from the river",
+            Refusal::OnHill => "Go round the hills",
         }
     }
 }

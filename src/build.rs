@@ -7,6 +7,7 @@ use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::curve::Curve;
+use crate::fields::Patch;
 use crate::ground::from_middle;
 use crate::ledger;
 use crate::menu;
@@ -16,27 +17,21 @@ use crate::site::{Site, Unfit};
 use crate::town::{House, Town};
 use crate::{Event, Tuning, World};
 
-/// A place of the build menu. A new one goes in [`Tool::ALL`], where it is to stand.
+/// What the hand can hold: a card of the build menu each.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Tool {
     Road(RoadSize),
     TakeUp,
     Place(Building),
+    Field,
 }
 
 impl Tool {
-    pub const ALL: [Tool; 9] = [
-        Tool::Road(RoadSize::Path),
-        Tool::Road(RoadSize::Lane),
-        Tool::Road(RoadSize::Street),
-        Tool::TakeUp,
-        Tool::Place(Building::Well),
-        Tool::Place(Building::Mill),
-        Tool::Place(Building::Market),
-        Tool::Place(Building::Chapel),
-        Tool::Place(Building::Guildhall),
-    ];
+    /// Every one of them, tab by tab, and last what removes, which is on every tab.
+    pub fn all() -> impl Iterator<Item = Tool> {
+        Tab::ALL.into_iter().flat_map(|tab| tab.tools().iter().copied()).chain([Tool::TakeUp])
+    }
 
     pub fn title(self) -> &'static str {
         match self {
@@ -44,40 +39,89 @@ impl Tool {
             Tool::Road(RoadSize::Lane) => "Lane",
             Tool::Road(RoadSize::Street) => "High street",
             Tool::TakeUp => "Remove",
-            Tool::Place(Building::Well) => "Well",
-            Tool::Place(Building::Mill) => "Mill",
-            Tool::Place(Building::Market) => "Market",
-            Tool::Place(Building::Chapel) => "Chapel",
-            Tool::Place(Building::Guildhall) => "Guildhall",
+            Tool::Place(building) => building.title(),
+            Tool::Field => "Field",
         }
     }
 
-    /// The action that takes it, and its mark in text.
-    pub fn act(self) -> (Act, &'static str) {
-        match self {
-            Tool::Road(RoadSize::Path) => (FOOTPATH, "{footpath}"),
-            Tool::Road(RoadSize::Lane) => (LANE, "{lane}"),
-            Tool::Road(RoadSize::Street) => (STREET, "{high_street}"),
-            Tool::TakeUp => (REMOVE, "{remove}"),
-            Tool::Place(Building::Well) => (WELL, "{well}"),
-            Tool::Place(Building::Mill) => (MILL, "{mill}"),
-            Tool::Place(Building::Market) => (MARKET, "{market}"),
-            Tool::Place(Building::Chapel) => (CHAPEL, "{chapel}"),
-            Tool::Place(Building::Guildhall) => (GUILDHALL, "{guildhall}"),
-        }
+    /// The tab its card is on, and its place there. What removes has none.
+    pub fn place(self) -> Option<(Tab, usize)> {
+        Tab::ALL.into_iter().find_map(|tab| Some((tab, tab.tools().iter().position(|&tool| tool == self)?)))
     }
 }
 
-const FOOTPATH: Act = Act::of(World::ACTIONS, "footpath");
-const LANE: Act = Act::of(World::ACTIONS, "lane");
-const STREET: Act = Act::of(World::ACTIONS, "high_street");
+/// A leaf of the build menu. A tool added to its tools has a card and a key.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tab {
+    #[default]
+    Roads,
+    Food,
+    Work,
+    Comfort,
+}
+
+impl Tab {
+    pub const ALL: [Tab; 4] = [Tab::Roads, Tab::Food, Tab::Work, Tab::Comfort];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Tab::Roads => "Roads",
+            Tab::Food => "Water and bread",
+            Tab::Work => "Work",
+            Tab::Comfort => "Comforts",
+        }
+    }
+
+    /// As many as there are [`CARDS`] at the most, and of roads one less: the last is for
+    /// the card that has them curved.
+    pub fn tools(self) -> &'static [Tool] {
+        match self {
+            Tab::Roads => {
+                &[Tool::Road(RoadSize::Path), Tool::Road(RoadSize::Lane), Tool::Road(RoadSize::Street)]
+            }
+            Tab::Food => &[
+                Tool::Place(Building::Well),
+                Tool::Place(Building::Mill),
+                Tool::Field,
+                Tool::Place(Building::Fishery),
+                Tool::Place(Building::Watermill),
+            ],
+            Tab::Work => &[
+                Tool::Place(Building::Market),
+                Tool::Place(Building::Smithy),
+                Tool::Place(Building::Quarry),
+                Tool::Place(Building::Guildhall),
+            ],
+            Tab::Comfort => &[
+                Tool::Place(Building::Cross),
+                Tool::Place(Building::Garden),
+                Tool::Place(Building::Orchard),
+                Tool::Place(Building::Inn),
+                Tool::Place(Building::Chapel),
+                Tool::Place(Building::Square),
+            ],
+        }
+    }
+
+    fn next(self) -> Tab {
+        let place = Tab::ALL.iter().position(|&tab| tab == self).unwrap_or(0);
+        Tab::ALL[(place + 1) % Tab::ALL.len()]
+    }
+}
+
+/// The keys of the cards of a tab, from the left, and their marks in text.
+pub const CARDS: [(Act, &str); 6] = [
+    (Act::of(World::ACTIONS, "card_1"), "{card_1}"),
+    (Act::of(World::ACTIONS, "card_2"), "{card_2}"),
+    (Act::of(World::ACTIONS, "card_3"), "{card_3}"),
+    (Act::of(World::ACTIONS, "card_4"), "{card_4}"),
+    (Act::of(World::ACTIONS, "card_5"), "{card_5}"),
+    (Act::of(World::ACTIONS, "card_6"), "{card_6}"),
+];
+const NEXT_TAB: Act = Act::of(World::ACTIONS, "next_tab");
 const REMOVE: Act = Act::of(World::ACTIONS, "remove");
 const CURVED: Act = Act::of(World::ACTIONS, "curved");
-const WELL: Act = Act::of(World::ACTIONS, "well");
-const MILL: Act = Act::of(World::ACTIONS, "mill");
-const MARKET: Act = Act::of(World::ACTIONS, "market");
-const CHAPEL: Act = Act::of(World::ACTIONS, "chapel");
-const GUILDHALL: Act = Act::of(World::ACTIONS, "guildhall");
 
 /// How far the pointer moves with the button down before it is a drag, in canvas
 /// pixels.
@@ -113,10 +157,14 @@ fn ends_it(why: Refusal) -> bool {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Build {
+    /// The leaf of the menu that is open.
+    pub tab: Tab,
     pub tool: Option<Tool>,
     pub draft: Option<Draft>,
     /// Whether roads are drawn curved.
     pub curved: bool,
+    /// Where a field that is being laid out was begun.
+    pub corner: Option<Vec2>,
     /// The place on the ground under the pointer, and none over the menu.
     pub hover: Option<Vec2>,
     /// The house or the building that is seen under the pointer.
@@ -181,6 +229,32 @@ impl Build {
         town.houses.iter().find(|house| house.id == over && Building::of(house.kind).is_some())
     }
 
+    /// The field as it would be laid out now: a plain one until one is drawn.
+    pub fn patch(&self, town: &Town) -> Option<Patch> {
+        let (Some(Tool::Field), Some(at)) = (self.tool, self.hover) else {
+            return None;
+        };
+        Some(match self.corner {
+            Some(from) if from.distance(at) > DRAG_GROUND => town.patch(from, Some(at)),
+            Some(from) => town.patch(from, None),
+            None => town.patch(at, None),
+        })
+    }
+
+    /// The same, to be shown: not over the one that was laid out just now.
+    pub fn shown_patch(&self, town: &Town) -> Option<Patch> {
+        self.patch(town).filter(|_| self.placed.is_none() || self.unfit.is_some())
+    }
+
+    /// The field a press would give up.
+    pub fn doomed_field(&self, town: &Town) -> Option<u32> {
+        let (Some(Tool::TakeUp), Some(at)) = (self.tool, self.hover) else {
+            return None;
+        };
+        let other = self.doomed_building(town).is_some() || self.doomed(town).is_some();
+        town.field_at(at).filter(|_| !other).map(|field| field.id)
+    }
+
     /// The building in hand as it would be placed now.
     pub fn site(&self, town: &Town, tuning: &Tuning) -> Option<Site> {
         let (Some(Tool::Place(building)), Some(at)) = (self.tool, self.hover) else {
@@ -201,6 +275,7 @@ impl Build {
         if !drawn {
             self.draft = None;
         }
+        self.corner = None;
         self.tool = tool;
         self.placed = None;
         self.refused = None;
@@ -214,33 +289,53 @@ impl Build {
         input: &Input,
         prev: &Input,
         (hover, over): (Option<Vec2>, Option<u32>),
-        (town, tuning): (&mut Town, &Tuning),
+        (name, town, tuning): (&str, &mut Town, &Tuning),
+        events: &mut Vec<Event>,
+    ) {
+        let (tool, tab, curved) = (self.tool, self.tab, self.curved);
+        self.act(input, prev, (hover, over), (name, town, tuning), events);
+        if self.tab != tab {
+            events.push(Event::LeafTurned);
+        } else if self.tool != tool || self.curved != curved {
+            events.push(Event::ToolTaken);
+        }
+    }
+
+    fn act(
+        &mut self,
+        input: &Input,
+        prev: &Input,
+        (hover, over): (Option<Vec2>, Option<u32>),
+        (name, town, tuning): (&str, &mut Town, &Tuning),
         events: &mut Vec<Event>,
     ) {
         let pressed = input.newly_pressed(prev);
         self.refused = self.refused.and_then(|(why, left)| Some((why, left.checked_sub(1)?)));
         self.unfit = self.unfit.and_then(|(why, left)| Some((why, left.checked_sub(1)?)));
 
-        for tool in Tool::ALL {
-            if pressed.held(tool.act().0) {
-                self.take((self.tool != Some(tool)).then_some(tool));
-            }
+        if pressed.held(NEXT_TAB) {
+            self.tab = self.tab.next();
+        }
+        let keyed = CARDS.iter().zip(self.tab.tools()).find(|((act, _), _)| pressed.held(*act));
+        let keyed = keyed.map(|(_, &tool)| tool).or(pressed.held(REMOVE).then_some(Tool::TakeUp));
+        if let Some(tool) = keyed {
+            self.take((self.tool != Some(tool)).then_some(tool));
         }
 
         // A road that waits for its bend has the whole of the canvas, the menu too: to
         // bend it toward the foot of the page the pointer goes there.
         let bending = self.draft.as_ref().is_some_and(|draft| draft.end.is_some());
-        let on_curve = !bending && input.pointer.is_some_and(menu::on_curve);
+        let on_curve = !bending && input.pointer.is_some_and(|pixel| menu::on_curve(self.tab, pixel));
         if pressed.held(CURVED) || pressed.mouse_left && on_curve {
             self.curved = !self.curved;
             // One that waits for its bend is given up.
             self.draft = self.draft.take().filter(|draft| draft.end.is_none());
         }
 
-        let card = input.pointer.and_then(menu::at);
+        let card = input.pointer.and_then(|pixel| menu::at(self.tab, pixel));
         // A road that is drawn goes on under what is told in the corner.
-        let drawn = self.draft.is_some();
-        let covered = |pixel| menu::covers(pixel) || !drawn && ledger::covers(town, tuning, pixel);
+        let drawn = self.draft.is_some() || self.corner.is_some();
+        let covered = |pixel| menu::covers(pixel) || !drawn && ledger::covers(name, town, tuning, pixel);
         let on_menu = !bending && input.pointer.is_some_and(covered);
         // What the player saw as the button was let go.
         let shown = self.hover;
@@ -250,15 +345,18 @@ impl Build {
         self.placed = self.placed.filter(|&from| near(from));
 
         if pressed.mouse_left && on_menu {
-            if let Some(tool) = card {
+            if let Some(tab) = input.pointer.and_then(menu::tab_at) {
+                self.tab = tab;
+            } else if let Some(tool) = card {
                 self.take((self.tool != Some(tool)).then_some(tool));
             }
             return;
         }
         // The right button lets go of the road, and with none drawn, of the tool.
         if pressed.mouse_right {
-            if self.draft.is_some() {
+            if self.draft.is_some() || self.corner.is_some() {
                 self.draft = None;
+                self.corner = None;
                 self.refused = None;
             } else {
                 self.take(None);
@@ -272,6 +370,28 @@ impl Build {
                     town.take_up(id, events);
                 } else if let Some(id) = self.doomed_building(town).map(|house| house.id) {
                     town.take_down(id, events);
+                } else if let Some(id) = self.doomed_field(town) {
+                    town.leave(id, events);
+                }
+            }
+            Some(Tool::Field) => {
+                if pressed.mouse_left {
+                    self.corner = self.hover;
+                    self.unfit = None;
+                } else if !input.mouse_left && prev.mouse_left && self.corner.is_some() {
+                    // To where it was last shown.
+                    self.hover = self.hover.or(shown);
+                    let patch = self.patch(town);
+                    self.corner = None;
+                    let Some(patch) = patch else { return };
+                    self.unfit = patch.unfit.map(|why| (why, TOLD));
+                    match patch.unfit {
+                        Some(why) => events.push(Event::NotPlaced { why }),
+                        None => {
+                            town.sow(&patch, events);
+                            self.placed = self.hover;
+                        }
+                    }
                 }
             }
             Some(Tool::Place(_)) if pressed.mouse_left => {

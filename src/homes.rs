@@ -115,6 +115,15 @@ pub enum Kind {
     Guildhall,
     Well,
     Market,
+    Watermill,
+    Fishery,
+    Smithy,
+    Quarry,
+    Inn,
+    Square,
+    Garden,
+    Orchard,
+    Cross,
 }
 
 /// One of `of`, each by its share.
@@ -254,7 +263,12 @@ impl Kind {
             Kind::Slated => vec2(110.0, 121.0),
             Kind::Townhouse => vec2(88.5, 120.5),
             Kind::Windmill => vec2(200.0, 271.0),
-            Kind::Well => vec2(56.0, 56.0),
+            Kind::Well | Kind::Cross => vec2(56.0, 56.0),
+            Kind::Watermill => vec2(130.0, 120.0),
+            Kind::Fishery => vec2(100.0, 90.0),
+            Kind::Square | Kind::Orchard => vec2(145.0, 145.0),
+            Kind::Garden => vec2(120.0, 120.0),
+            Kind::Quarry => vec2(145.0, 120.0),
             Kind::Market => vec2(145.0, 125.0),
             _ => vec2(129.0, 121.0),
         }
@@ -272,7 +286,7 @@ impl Kind {
             Kind::Cottage => 2,
             Kind::Tiled | Kind::Slated | Kind::Thatched | Kind::Shop => 3,
             Kind::Townhouse => 4,
-            Kind::Barn | Kind::Windmill | Kind::Chapel | Kind::Guildhall | Kind::Well | Kind::Market => 0,
+            _ => 0,
         }
     }
 
@@ -286,7 +300,15 @@ impl Kind {
             Kind::Townhouse => 410.0,
             Kind::Chapel => 470.0,
             Kind::Guildhall => 490.0,
-            Kind::Well => 160.0,
+            Kind::Well | Kind::Cross => 160.0,
+            Kind::Watermill => 330.0,
+            Kind::Fishery => 190.0,
+            Kind::Smithy => 290.0,
+            Kind::Quarry => 200.0,
+            Kind::Inn => 390.0,
+            Kind::Square => 160.0,
+            Kind::Garden => 90.0,
+            Kind::Orchard => 130.0,
             Kind::Market => 310.0,
             Kind::Tiled | Kind::Slated | Kind::Thatched | Kind::Shop => 360.0,
         }

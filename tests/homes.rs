@@ -47,7 +47,7 @@ pub fn bounds(assets: &Assets, kind: Kind, id: u32) -> (Vec3, Vec3) {
     let (mut low, mut high) = (vec3(9e9, 9e9, 9e9), vec3(-9e9, -9e9, -9e9));
     for part in parts(kind, id) {
         // The sails are told by the ground they need as they turn.
-        if part.shape == "sails" {
+        if part.shape == "sails" || part.shape == "waterwheel" {
             continue;
         }
         let shape = shape(&part.shape).unwrap_or_else(|| panic!("{kind:?} has no shape {}", part.shape));
@@ -70,7 +70,9 @@ fn every_house_is_within_the_ground_it_covers() {
         let half = kind.half();
         // Eaves by the side of the next house's may cross a little, a turret is where no
         // house is next, and a sign hangs out to the side of the road.
-        let over = (-half.x - low.x).max(high.x - half.x).max(-half.y - low.y).max(high.y - half.y - 2.0);
+        // What stands at the river has its wheel or its jetty over the water behind it.
+        let water = if matches!(kind, Kind::Watermill | Kind::Fishery) { 100.0 } else { 0.0 };
+        let over = (-half.x - low.x).max(high.x - half.x).max(-half.y - low.y - water).max(high.y - half.y - 2.0);
         assert!(over < 10.0, "{kind:?} {id} is {over} over: {low:?} to {high:?}");
         assert!(low.z > -30.0 && high.z < kind.high() + 45.0, "{kind:?}: {low:?} to {high:?}");
     }
@@ -124,6 +126,7 @@ fn a_town_is_mostly_homes_and_none_of_what_the_player_places() {
         house_every: 0.0,
         needs: false,
         river: false,
+        hills: false,
         ..Tuning::default()
     };
     let mut rng = Rng::new(6);
@@ -150,6 +153,9 @@ fn a_town_is_mostly_homes_and_none_of_what_the_player_places() {
 #[test]
 fn every_mesh_of_a_house_is_in_one_shape_and_every_shape_is_in_some_house() {
     let assets = Assets::of::<World>().expect("the assets load");
+    // What is drawn by itself, and not as a part of a house.
+    let apart = ["tree.mesh", "ground.mesh", "bridge.mesh", "people.mesh", "crops.mesh", "farmyard.mesh", "page.mesh", "hills.mesh"];
+    let of_a_house = |name: &str| !apart.contains(&assets.mesh_place(name).expect("its file").file.as_str());
     let mut told = Vec::new();
     for shape in SHAPES {
         for (meshes, end) in [(shape.plain, ""), (shape.stone, "_stone"), (shape.skin, "_skin")] {
@@ -161,12 +167,8 @@ fn every_mesh_of_a_house_is_in_one_shape_and_every_shape_is_in_some_house() {
         }
     }
     told.sort();
-    let of_a_house = |name: &&str| {
-        let file = &assets.mesh_place(name).expect("its file").file;
-        !["tree.mesh", "ground.mesh", "bridge.mesh"].contains(&file.as_str())
-    };
     let mut there: Vec<String> =
-        assets.meshes().map(|mesh| mesh.name()).filter(of_a_house).map(str::to_string).collect();
+        assets.meshes().map(|mesh| mesh.name()).filter(|name| of_a_house(name)).map(str::to_string).collect();
     there.sort();
     assert_eq!(told, there);
 

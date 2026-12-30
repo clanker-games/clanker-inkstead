@@ -12,6 +12,9 @@ house_every = 1.2      # seconds from one new house to the next, while there is 
 
 # Families. Each house takes from 0.7 to 1.3 of these times.
 river = true           # whether a new town has a river
+hills = true           # and hills
+windy = 30             # families more that a windmill feeds near a hill
+windy_reach = 420.0    # how near that is, from the hill's foot
 needs = true           # false: families want nothing, and houses come wherever there is a road
 patience = 60.0        # seconds the first families wait for water before they think of leaving
 come_after = 3.0       # seconds from one family to the next in a house that has what they need
@@ -50,6 +53,7 @@ every = 0
 
 [mill]
 serves = 70
+own = 20               # families it feeds with no field but its own; more by the fields in reach
 reach = 1900.0
 first = 0
 every = 0
@@ -71,3 +75,65 @@ serves = 120
 reach = 2400.0
 first = 100
 every = 100
+
+[watermill]
+serves = 120
+own = 0
+reach = 2400.0
+first = 40
+every = 40
+
+[fishery]
+serves = 25
+reach = 1200.0
+first = 10
+every = 15
+
+[smithy]
+serves = 25
+reach = 1000.0
+first = 20
+every = 20
+
+[quarry]
+serves = 60
+reach = 1900.0
+first = 30
+every = 60
+
+# What makes a street a better one: a house by one has room for a family more, and by
+# three kinds for two.
+[cross]
+serves = 0
+reach = 420.0
+first = 8
+every = 10
+
+[garden]
+serves = 0
+reach = 650.0
+first = 20
+every = 15
+
+[orchard]
+serves = 0
+reach = 750.0
+first = 30
+every = 20
+
+[inn]
+serves = 0
+reach = 900.0
+first = 35
+every = 35
+
+[square]
+serves = 0
+reach = 1000.0
+first = 50
+every = 50
+
+# The fields: so many squares of 60 by 60 feed a family, and their grain goes so far.
+[field]
+tiles = 1.6
+reach = 2400.0

@@ -5,9 +5,11 @@
 use engine::prelude::*;
 
 use crate::build::Tool;
+use crate::fields::{Crop, Field};
 use crate::homes::Kind;
 use crate::menu::{CARD_PAPER, paper_slip, rim};
-use crate::needs::{Building, Count, Need, Rank, supply};
+use crate::needs::{Building, Count, Need, Rank, families};
+use crate::people::Walker;
 use crate::town::{GROWING, House, Town};
 use crate::view::{KEYS, WORDS};
 use crate::{CANVAS, Tuning, World};
@@ -19,10 +21,11 @@ pub const fn color(need: Need) -> Color {
         Need::Bread => Color::hex(0xa8_6a_14),
         Need::Work => Color::hex(0x4d_6b_2c),
         Need::Chapel => Color::hex(0x74_3a_78),
+        Need::Comfort => Color::hex(0xb2_44_62),
     }
 }
 
-/// A need's sign within `r` of a place: a drop, a loaf, a hammer or a cross.
+/// A need's sign within `r` of a place: a drop, a loaf, a hammer, a cross or a flower.
 pub fn sign(need: Need, at: Vec2, r: f32, ink: Color, d: &mut DrawList) {
     let of = |points: &[(f32, f32)]| -> Vec<Vec2> {
         points.iter().map(|&(x, y)| at + vec2(x, y) * r).collect()
@@ -53,6 +56,16 @@ pub fn sign(need: Need, at: Vec2, r: f32, ink: Color, d: &mut DrawList) {
         Need::Chapel => {
             d.stroke(&of(&[(0.0, -0.95), (0.0, 0.95)]), 0.32 * r, ink).tag("sign", 0);
             d.stroke(&of(&[(-0.6, -0.32), (0.6, -0.32)]), 0.32 * r, ink).tag("sign", 0);
+        }
+        Need::Comfort => {
+            let round = |middle: Vec2, r: f32| -> Vec<Vec2> {
+                (0..8).map(|k| middle + Vec2::from_angle(k as f32 / 8.0 * std::f32::consts::TAU) * r).collect()
+            };
+            for k in 0..5 {
+                let way = Vec2::from_angle((k as f32 / 5.0 - 0.25) * std::f32::consts::TAU);
+                d.polygon(&round(at + way * (0.52 * r), 0.42 * r), ink).tag("sign", 0);
+            }
+            d.polygon(&round(at, 0.28 * r), CARD_PAPER).tag("sign", 0);
         }
     }
 }
@@ -89,6 +102,7 @@ pub fn marks(world: &World, camera: &Camera3, gains: &[u32], d: &mut DrawList) {
         let gains = gains.contains(&house.id);
         let need = match asked {
             Some(Need::Chapel) if !gains && !house.wants_chapel() => continue,
+            Some(Need::Comfort) if !gains => continue,
             Some(need) if gains || !house.met.has(need) && house.families > 0 => need,
             _ => match Need::ALL.into_iter().find(|&need| wants.has(need) && !house.met.has(need)) {
                 Some(need) => need,
@@ -132,11 +146,14 @@ const CORNER: Vec2 = vec2(6.0, 6.0);
 /// What is told of each need: how many have it, and whether that is too few.
 fn parts(town: &Town, count: &Count) -> Vec<(Need, String, bool)> {
     (Need::ALL.into_iter())
-        .filter(|&need| need != Need::Chapel || town.placed(Building::Chapel) > 0)
+        .filter(|&need| {
+            let any = || Building::ALL.iter().any(|&of| of.gives() == need && town.placed(of) > 0);
+            !matches!(need, Need::Chapel | Need::Comfort) || any()
+        })
         .map(|need| {
             let met = count.met[need as usize];
-            // Nobody has to have a chapel.
-            (need, format!("{met}"), met < count.families && need != Need::Chapel)
+            // Nobody has to have a chapel, or a garden.
+            (need, format!("{met}"), met < count.families && !matches!(need, Need::Chapel | Need::Comfort))
         })
         .collect()
 }
@@ -150,21 +167,21 @@ fn panel(families: &str, parts: &[(Need, String, bool)]) -> Rect {
 
 const LABEL: &str = "families";
 
-fn told(rank: Rank, count: &Count) -> String {
-    format!("{}: {}", rank.name(), count.families)
+fn told(name: &str, rank: Rank, count: &Count) -> String {
+    format!("{name}, {}: {}", rank.name().to_lowercase(), count.families)
 }
 
 /// Where the advice ends.
 const ADVICE_FOOT: f32 = 41.0;
 
 /// Whether a pixel is on what is told in the corner and not on the ground.
-pub fn covers(town: &Town, tuning: &Tuning, pixel: (i32, i32)) -> bool {
+pub fn covers(name: &str, town: &Town, tuning: &Tuning, pixel: (i32, i32)) -> bool {
     let at = vec2(pixel.0 as f32 + 0.5, pixel.1 as f32 + 0.5);
     if !tuning.needs || at.y > ADVICE_FOOT {
         return false;
     }
     let count = town.count();
-    let panel = panel(&told(town.rank, &count), &parts(town, &count));
+    let panel = panel(&told(name, town.rank, &count), &parts(town, &count));
     let advice = town.advice(tuning).map(|(words, _)| {
         let wide = words_width(&words, SIZE) + 10.0;
         Rect::new(CORNER.x, panel.y + panel.h, wide, ADVICE_FOOT - panel.y - panel.h)
@@ -178,7 +195,7 @@ pub fn draw(world: &World, d: &mut DrawList) {
         return;
     }
     let count = world.town.count();
-    let families = told(world.town.rank, &count);
+    let families = told(&world.name, world.town.rank, &count);
     let parts = parts(&world.town, &count);
     let panel = panel(&families, &parts);
     d.rect(panel, CARD_PAPER).tag("ledger", 0);
@@ -206,8 +223,20 @@ pub fn looked_at(world: &World) -> Option<&House> {
     world.town.houses.iter().find(|house| house.id == over)
 }
 
-/// That houses and buildings will go, each building by its name.
-pub fn will_go<'a>(gone: impl Iterator<Item = &'a House>) -> Option<String> {
+/// Who is under the pointer in the street, with no tool in hand.
+pub fn met(world: &World) -> Option<&Walker> {
+    let at = world.build.hover.filter(|_| world.build.tool.is_none())?;
+    world.people.near(at, &world.town)
+}
+
+/// The field under the pointer, with no tool in hand.
+pub fn field(world: &World) -> Option<&Field> {
+    let at = world.build.hover.filter(|_| world.build.tool.is_none())?;
+    world.town.field_at(at)
+}
+
+/// That houses, buildings and fields will go, each building by its name.
+pub fn will_go<'a>(gone: impl Iterator<Item = &'a House>, fields: usize) -> Option<String> {
     let mut counts = [0; Building::ALL.len()];
     let mut homes = 0;
     for house in gone {
@@ -218,9 +247,15 @@ pub fn will_go<'a>(gone: impl Iterator<Item = &'a House>) -> Option<String> {
     }
     let names = Building::ALL.iter().map(|&building| Tool::Place(building).title().to_lowercase());
     let words: Vec<String> = (names.zip(counts))
-        .chain([("house".to_string(), homes)])
+        .chain([("house".to_string(), homes), ("field".to_string(), fields)])
         .filter(|&(_, count)| count > 0)
-        .map(|(name, count)| if count == 1 { format!("a {name}") } else { format!("{count} {name}s") })
+        .map(|(name, count)| match (name.as_str(), count) {
+            ("fishery", 2..) => format!("{count} fisheries"),
+            ("stone cross", 2..) => format!("{count} stone crosses"),
+            ("inn" | "orchard", 1) => format!("an {name}"),
+            (_, 1) => format!("a {name}"),
+            _ => format!("{count} {name}s"),
+        })
         .collect();
     let (last, others) = words.split_last()?;
     let all = if others.is_empty() { last.clone() } else { format!("{} and {last}", others.join(", ")) };
@@ -232,20 +267,30 @@ pub fn about(house: &House, world: &World) -> String {
     let (town, tuning) = (&world.town, &world.tuning);
     if let Some(building) = Building::of(house.kind) {
         let title = Tool::Place(building).title();
-        let serves = tuning.building(building).serves;
         if building == Building::Chapel {
             return format!("{title}: houses in reach grow to three floors");
         }
-        let left = supply(town, tuning).left;
+        if building.gives() == Need::Comfort {
+            return format!("{title}: houses in reach have room for more");
+        }
+        let reach = town.reach(&town.houses, tuning);
+        let left = reach.deal(&families(&town.houses)).left;
         let place = town.houses.iter().position(|other| other.id == house.id);
-        let used = serves - place.map_or(0, |k| left[k]).min(serves);
-        return format!("{title}: {} for {used} of {serves} families", building.gives().name());
+        let (serves, left) = place.map_or((0, 0), |k| (reach.serves[k], left[k]));
+        let what = if building == Building::Fishery { "fish" } else { building.gives().name() };
+        let words = format!("{title}: {what} for {} of {serves} families", serves - left.min(serves));
+        let most = town.mill_most(house, tuning);
+        return if building.is_mill() && serves < most && house.age == GROWING {
+            format!("{words}, and with more fields for {most}")
+        } else {
+            words
+        };
     }
-    let room = house.kind.room();
+    let room = house.room();
     if room == 0 {
         return "A barn".to_string();
     }
-    let families = match (house.families, room) {
+    let lived = match (house.families, room) {
         (n, _) if house.kind.has_garden() && n > 0 => format!("{n} of {room} families, fed by their garden"),
         (0, _) => "Empty".to_string(),
         (n, 1) => format!("{n} family"),
@@ -254,15 +299,31 @@ pub fn about(house: &House, world: &World) -> String {
     let next = Need::ALL.into_iter().take(3).find(|&need| !house.met.has(need));
     let grows = matches!(house.kind, Kind::Home(home) if home.floors < home.most);
     match next {
-        Some(need) => format!("{families}, no {}", need.name()),
+        Some(need) => format!("{lived}, no {}", need.name()),
         None if house.families < room => match house.held {
-            Some(need) => format!("{families}, no {} to spare", need.name()),
-            None => format!("{families}, more to come"),
+            Some(need) => format!("{lived}, no {} to spare", need.name()),
+            None => format!("{lived}, more to come"),
         },
         None if grows && matches!(house.kind, Kind::Home(home) if home.floors == 2) && !house.met.chapel => {
-            format!("{families}, would grow by a chapel")
+            format!("{lived}, would grow by a chapel")
         }
-        None if grows => format!("{families}, soon to grow"),
-        None => families,
+        None if grows => format!("{lived}, soon to grow"),
+        None => lived,
+    }
+}
+
+/// What is told of a field.
+pub fn about_field(field: &Field, world: &World) -> String {
+    let (town, tuning) = (&world.town, &world.tuning);
+    let grows = match field.crop {
+        Crop::Wheat => "wheat",
+        Crop::Flax => "flax",
+        Crop::Cabbage => "cabbages",
+    };
+    let grain = field.grain(tuning);
+    if town.has_mill_by(field.gate, tuning) {
+        format!("A field of {grows}, for {grain} families")
+    } else {
+        format!("A field of {grows}, for {grain} families, but no mill is near it")
     }
 }

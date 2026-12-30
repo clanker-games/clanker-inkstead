@@ -6,23 +6,42 @@
 // What is made is a file that is kept, and no game's state.
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
+mod animals;
 mod barn;
+mod beasts;
 mod bridge;
 mod chapel;
 mod cottage;
+mod crops;
+mod cross;
 mod extras;
+mod farmyard;
 mod field;
+mod fishery;
+mod garden;
+mod flat;
 mod guildhall;
+mod hills;
 mod houses;
+mod inn;
 mod kit;
 mod market;
+mod orchard;
+mod minis;
+mod page;
 mod parts;
+mod people;
+mod quarry;
 mod roofs;
 mod shop;
+mod smithy;
+mod square;
 mod townhouse;
 mod walls;
+mod watermill;
 mod well;
 mod windmill;
+mod yard;
 
 use std::collections::BTreeMap;
 use std::f64::consts::{PI, TAU};
@@ -327,11 +346,23 @@ fn main() {
         (well::NAME, well::building()),
         (market::NAME, market::building()),
         (field::NAME, field::building()),
+        (watermill::NAME, watermill::building()),
+        (fishery::NAME, fishery::building()),
+        (square::NAME, square::building()),
+        (garden::NAME, garden::building()),
+        (orchard::NAME, orchard::building()),
+        (inn::NAME, inn::building()),
+        (smithy::NAME, smithy::building()),
+        (cross::NAME, cross::building()),
+        (quarry::NAME, quarry::building()),
     ];
     for (name, it, stone) in plain.chain(great.map(|(name, it)| (name, it, true))) {
         let mut text = all.building(name, it, stone);
         if name == windmill::NAME {
             all.write("sails", &windmill::sails(), &mut text);
+        }
+        if name == watermill::NAME {
+            all.write("waterwheel", &watermill::wheel(), &mut text);
         }
         save(&format!("{name}.mesh"), "A building, its front to +y.", &text);
     }
@@ -355,17 +386,49 @@ fn main() {
     write("parapet", &bridge::parapet(), &mut sides);
     write("rail", &bridge::rail(), &mut sides);
     save("bridge.mesh", "What stands at the sides of a bridge.", &sides);
+    let mut folk = String::new();
+    for (name, sheet) in people::parts().into_iter().chain(animals::parts()) {
+        write(name, &sheet, &mut folk);
+    }
+    save("people.mesh", "Townspeople, what they carry, and animals, all facing +x.", &folk);
+    for (name, about, parts) in [
+        ("crops.mesh", "A tile of each crop, 60 by 60, its rows along x.", crops::parts()),
+        ("farmyard.mesh", "What stands in the fields and round them.", farmyard::parts()),
+    ] {
+        let mut text = String::new();
+        for (name, sheet) in &parts {
+            write(name, sheet, &mut text);
+        }
+        save(name, about, &text);
+    }
     save(
         "ground.mesh",
         "The green, the parts of roads and some grass.",
         &ground(),
     );
 
+    let mut leaf = String::new();
+    let mut painted = String::from(PAINTED);
+    for (name, sheets) in page::parts().into_iter().chain(beasts::parts()).chain(minis::parts()) {
+        let meshes: Vec<String> = (0..sheets.len()).map(|k| format!("{name}_{k}")).collect();
+        for (mesh, sheet) in meshes.iter().zip(&sheets) {
+            write(mesh, sheet, &mut leaf);
+        }
+        painted += &format!("    ({name:?}, &{meshes:?}),\n");
+    }
+    save("page.mesh", "What is painted on the page round the green, all of it flat.", &leaf);
+
+    let mut far = String::new();
+    for (name, sheet) in hills::parts() {
+        write(name, &sheet, &mut far);
+    }
+    save("hills.mesh", "Crags of rock and grass, and what grows on them.", &far);
+
     let mut table = String::from(SHAPES);
     for (shape, [plain, stone, skin]) in &all.0 {
         table += &format!("    Shape {{ name: {shape:?}, plain: &{plain:?}, stone: &{stone:?}, skin: &{skin:?} }},\n");
     }
-    put(&root.join("src/shapes.rs"), &(table + "];\n"));
+    put(&root.join("src/shapes.rs"), &(table + "];\n" + &painted + "];\n"));
 }
 
 /// The head of the table of shapes, for the game to know the meshes of each.
@@ -383,4 +446,12 @@ pub struct Shape {
 
 #[rustfmt::skip]
 pub const SHAPES: &[Shape] = &[
+";
+
+/// The head of the table of what is painted flat on the page.
+const PAINTED: &str = "
+/// What is painted flat on the page, by its name, and its meshes from the lowest to the
+/// highest: draw them in that order.
+#[rustfmt::skip]
+pub const PAINTED: &[(&str, &[&str])] = &[
 ";
