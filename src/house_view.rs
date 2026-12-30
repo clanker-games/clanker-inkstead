@@ -51,9 +51,25 @@ pub fn shape(name: &str) -> Option<&'static crate::shapes::Shape> {
 
 /// The shapes a house is made of.
 pub fn parts(kind: Kind, id: u32) -> Vec<Part> {
+    dressed(kind, id, 0)
+}
+
+/// The same of one in a street with so many kinds of comfort, which the home shows.
+pub fn dressed(kind: Kind, id: u32, comforts: u32) -> Vec<Part> {
+    let mut all = shapes_of(kind, id, comforts);
+    let whole = matches!(kind, Kind::Tiled | Kind::Slated | Kind::Thatched | Kind::Townhouse);
+    if whole && comforts > 0 {
+        let side = if chance(id, 39) < 0.5 { -1.0 } else { 1.0 };
+        let half = kind.half();
+        all.push(put("tub", vec3(side * (half.x - 16.0), half.y - 20.0, 0.0)));
+    }
+    all
+}
+
+fn shapes_of(kind: Kind, id: u32, comforts: u32) -> Vec<Part> {
     let whole = |name: &str| vec![put(name, Vec3::ZERO)];
     match kind {
-        Kind::Home(it) => home(&it, id),
+        Kind::Home(it) => home(&it, id, comforts),
         Kind::Tiled => whole("tiled"),
         Kind::Slated => whole("slated"),
         Kind::Thatched => whole("thatched"),
@@ -92,6 +108,7 @@ struct Builder<'a> {
     /// Half of what its floors over the ground are wide.
     half: f32,
     parts: Vec<Part>,
+    comforts: u32,
 }
 
 /// The front of the floors over the ground, and of the ground floor.
@@ -315,7 +332,7 @@ impl Builder<'_> {
             ([&[-36.0, 36.0], &[-50.0, 50.0], &[-82.0, 0.0, 82.0]], 24.5),
         ];
         let first = self.upper(0);
-        if !(bay && floor == 0) && self.often(34, 0.35) {
+        if !(bay && floor == 0) && (self.often(34, 0.35) || self.comforts > 0) {
             let (places, high) = boxes[first];
             for &x in places[self.wide].iter().filter(|&&x| clear(x, 52.0)) {
                 self.put("flowers", x, FRONT, 100.0 + high, 0.0);
@@ -327,6 +344,15 @@ impl Builder<'_> {
         if !bay && self.often(36, if it.ground == 2 { 0.7 } else { 0.12 }) {
             let of = self.pick(37, &["sign_0", "sign_1", "sign_2", "sign_3"]);
             self.put(of, side * (self.half - 10.0), FRONT, 150.0, 0.0);
+        } else if self.comforts > 1 {
+            // A banner at a corner, and by four kinds at the other too.
+            let of = self.pick(38, &["banner_0", "banner_1", "banner_2"]);
+            let high = 100.0 + 84.0 * (usize::from(it.floors) - 1) as f32 - 16.0;
+            for side in [side, -side].into_iter().take(if self.comforts > 3 { 2 } else { 1 }) {
+                if clear(side * self.half, 60.0) {
+                    self.put(of, side * (self.half - 9.0), FRONT, high, 0.0);
+                }
+            }
         }
     }
 
@@ -352,6 +378,12 @@ impl Builder<'_> {
         {
             let of = self.pick(43, &["bench", "bench", "barrels", "crates", "woodpile", "trough"]);
             self.put(of, x, 102.0, 0.0, 0.0);
+        }
+
+        if self.comforts > 0 && it.ground != 2 {
+            // A tub of flowers by the other corner.
+            let side = beside.map_or(self.pick(39, &[-1.0, 1.0]), |x| -x.signum());
+            self.put("tub", side * (self.half - 13.0), 101.0, 0.0, 0.0);
         }
 
         if let Some(side) = it.lean_to {
@@ -417,7 +449,7 @@ fn cover(of: Cover) -> &'static str {
     }
 }
 
-fn home(it: &Home, id: u32) -> Vec<Part> {
+fn home(it: &Home, id: u32, comforts: u32) -> Vec<Part> {
     let wide = usize::from(it.width);
     let mut builder = Builder {
         it,
@@ -426,6 +458,7 @@ fn home(it: &Home, id: u32) -> Vec<Part> {
         wide,
         half: [78.0, 103.0, 128.0][wide],
         parts: Vec::new(),
+        comforts,
     };
     builder.walls();
     builder.roof();
@@ -466,7 +499,7 @@ pub fn draw_houses(houses: &[House], wind: f32, d: &mut DrawList) {
             * Turn3::about(vec3(0.0, 1.0, 0.0), either(house.id, 2) * lean);
         // A unit over the ground, so that the line of its foot is seen.
         let foot = house.at.at_height(1.0);
-        for part in parts(house.kind, house.id) {
+        for part in dressed(house.kind, house.id, house.comforts) {
             let Some(shape) = shape(&part.shape) else {
                 continue;
             };

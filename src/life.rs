@@ -61,6 +61,8 @@ fn swims(town: &Town, id: u32, along: f32, aside: f32, (long, wide): (f32, f32),
         return None;
     }
     let at = |angle: f32| {
+        // On a narrow round it lingers at the ends, where it comes about.
+        let angle = if wide < 20.0 { angle - 0.42 * trig::sin(2.0 * angle) } else { angle };
         let (sin, cos) = trig::sin_cos(angle);
         // The river's line is of straight pieces: one goes by it as it is over some way.
         let far = along + long * cos;

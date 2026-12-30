@@ -140,8 +140,12 @@ pub fn parts() -> Vec<(String, Sheet)> {
         ("hives", hives),
         ("climber", climber),
         ("flowers", flowers),
+        ("tub", tub),
     ] {
         add(name.into(), make());
+    }
+    for k in 0..3 {
+        add(format!("banner_{k}"), banner(k));
     }
     all
 }
@@ -1942,5 +1946,64 @@ fn flowers() -> Sheet {
         let paint = [ROSE, Paint('P', 0, 0), ROSE, Paint('k', 0, 0)][k as usize % 4];
         out.edged("r 0.8", |piece| piece.fan(&bloom([x, 14.0, z], 2.4), paint));
     }
+    out
+}
+
+/// Half a barrel with flowers in it, that stands by a door.
+fn tub() -> Sheet {
+    let mut out = Sheet::default();
+    let mut hand = hand(131);
+    out.piece(Some(("outline", EDGE)), |piece| {
+        mound(piece, [0.0; 3], [9.5, 9.5], &[[0.82, 0.0], [1.0, 13.0], [0.0, 12.0]], 8, PLANK);
+    });
+    for z in [3.5, 9.5] {
+        let hoop = ring([0.0, 0.0, z], [8.6 + z * 0.13, 8.6 + z * 0.13], 8);
+        for k in 0..8 {
+            out.line(&[hoop[k], hoop[(k + 1) % 8]], "u 1.3 fine");
+        }
+    }
+    for (k, [x, y]) in [[-4.6, 3.4], [4.8, 3.0], [0.4, -4.4]].into_iter().enumerate() {
+        let tone = [Paint('g', 0, 0), Paint('f', 0, 6), Paint('g', 0, 4)][k];
+        let (r, high) = (hand.0.range(6.0, 7.0), hand.0.range(19.0, 23.0));
+        out.piece(Some(("outline", "e 1.3")), |piece| {
+            mound(piece, [x, y, 0.0], [r, r], &[[0.7, 12.0], [1.0, 15.0], [0.0, high]], 6, tone);
+        });
+    }
+    for k in 0..7 {
+        let turn = f64::from(k) / 7.0 * TAU + 0.3;
+        let at = [turn.cos() * 8.6, turn.sin() * 8.6 + 1.6, 17.5 + f64::from(k % 3) * 1.8];
+        let paint = [ROSE, Paint('P', 0, 0), Paint('k', 0, 0)][k as usize % 3];
+        out.edged("r 0.8", |piece| piece.fan(&bloom(at, 2.7), paint));
+    }
+    out
+}
+
+/// A cloth with two tails that hangs on a wall from a pole.
+fn banner(which: usize) -> Sheet {
+    let mut out = Sheet::default();
+    let (cloth, other) = [
+        (Paint('A', 0, 8), Paint('O', 0, 4)),
+        (Paint('V', 0, 4), Paint('P', 0, 0)),
+        (Paint('f', 0, 0), Paint('O', 0, 4)),
+    ][which];
+    out.edged(EDGE, |piece| bar(piece, [-10.5, 2.4, 0.0], [10.5, 2.4, 0.0], 2.4, Paint('u', 0, 0)));
+    // It bellies a little from the wall.
+    let at = |x: f64, z: f64| [x, 3.4 + 2.4 * (z / -46.0 * std::f64::consts::PI).sin(), z];
+    let (half, long, tails) = (8.0, -38.0, -48.0);
+    out.edged("I 1.2", |piece| {
+        // By halves, a color each.
+        for (from, to, paint) in [(-half, 0.0, cloth), (0.0, half, other)] {
+            for (high, low) in [(-0.6, -19.0), (-19.0, long)] {
+                piece.quad([at(from, low), at(to, low), at(to, high), at(from, high)], paint);
+            }
+            let middle = (from + to) / 2.0;
+            piece.tri([at(middle, tails), at(to, long), at(from, long)], paint);
+        }
+    });
+    // What it is sewn with: a round of the other color on each.
+    out.edged("I 0.9 fine", |piece| {
+        let round = ring_of(8, 4.4).into_iter().map(|[x, z]| add(at(x, z - 17.0), [0.0, 0.9, 0.0])).collect::<Vec<_>>();
+        piece.fan(&round, if which == 1 { Paint('O', 0, 4) } else { Paint('P', 0, 0) });
+    });
     out
 }

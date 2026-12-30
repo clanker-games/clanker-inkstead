@@ -7,7 +7,7 @@ use engine::assets::Assets;
 use engine::prelude::*;
 use inkstead::curve::Curve;
 use inkstead::homes::{DEEP, DEEP_WING, FRONTS, Home, Kind, Room, Shape, Side};
-use inkstead::house_view::{parts, shape};
+use inkstead::house_view::{dressed, parts, shape};
 use inkstead::needs::Building;
 use inkstead::shapes::SHAPES;
 use inkstead::roads::{RoadSize, plan_along};
@@ -174,7 +174,7 @@ fn every_mesh_of_a_house_is_in_one_shape_and_every_shape_is_in_some_house() {
 
     // Each with a few ids, for what comes with one in many.
     let placed: BTreeSet<String> = (kinds().into_iter())
-        .flat_map(|(kind, id)| (0..8).flat_map(move |more| parts(kind, id + 5000 * more)))
+        .flat_map(|(kind, id)| (0..8).flat_map(move |more| dressed(kind, id + 5000 * more, more % 5)))
         .map(|part| part.shape)
         .collect();
     let idle: Vec<&str> = SHAPES.iter().map(|shape| shape.name).filter(|&name| !placed.contains(name)).collect();
