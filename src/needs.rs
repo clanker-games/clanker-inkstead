@@ -780,12 +780,22 @@ impl Town {
                 Rank::Town => return say("The village is a town: nobody new comes to a house with no work"),
             }
         }
+        // Where no ground is free, a house would go for it.
+        let filled = self.full && self.barren.is_none();
         if nobody(Need::Bread) {
-            return say("With bread, two families live in a house: build a windmill");
+            return say(match filled {
+                true => "With bread, two families live in a house: draw a road, and build a windmill by it",
+                false => "With bread, two families live in a house: build a windmill",
+            });
         }
         if nobody(Need::Work) {
-            return say("With work, houses fill and grow taller: build a market");
+            return say(match filled {
+                true => "With work, houses fill and grow taller: draw a road, and build a market by it",
+                false => "With work, houses fill and grow taller: build a market",
+            });
         }
+        // What is earned and can be paid for: nothing is hidden by what has to wait.
+        let can = |building: Building| self.may(building, tuning) && self.purse.has(self.price(building, tuning));
         // Houses that have too little, or no room for more by it.
         let held = |need: Need| homes().filter(|house| house.held == Some(need)).count();
         // Not one the town is too small for.
@@ -797,26 +807,41 @@ impl Town {
         };
         for (need, building) in [(Need::Bread, Building::Mill), (Need::Work, Building::Market)] {
             let short = without(need) + held(need);
-            if short > 2 && !begun(building) {
+            // Nor by a few houses, where more ground wants something else.
+            let ground = self.full && self.barren.is_some_and(|other| other != need) && self.wanting.len() > short;
+            if short > 2 && !ground && !begun(building) {
                 if need == Need::Bread && self.hungry > 0 {
                     return say(&format!("{short} houses want more bread: lay out a field, or build another windmill"));
                 }
-                if need == Need::Work && none(Building::Guildhall) && self.may(Building::Guildhall, tuning) {
+                if need == Need::Work && none(Building::Guildhall) && can(Building::Guildhall) {
                     return say(&format!("{short} houses want more work: the town has earned a guildhall"));
                 }
                 return say(&format!("{short} houses want more {}: {}, or draw another road", need.name(), one(building)));
             }
         }
-        let chapel = none(Building::Chapel) && self.may(Building::Chapel, tuning) && homes().any(|house| house.wants_chapel());
-        let guildhall = none(Building::Guildhall) && self.may(Building::Guildhall, tuning);
-        if guildhall {
+        let chapel = none(Building::Chapel) && can(Building::Chapel) && homes().any(|house| house.wants_chapel());
+        if none(Building::Guildhall) && can(Building::Guildhall) {
             return say("The town has earned a guildhall: work, and room for more in all the houses about it");
         }
         // What a better street brings, which hides nothing that holds the town back.
-        let cross = self.may(Building::Cross, tuning) && self.purse.has(self.price(Building::Cross, tuning));
+        let cross = can(Building::Cross);
         let taller = homes().any(|house| house.met.chapel && house.comforts == 0 && house.wants_chapel());
         let plain = tuning.money && self.rank > Rank::Hamlet && nobody(Need::Comfort) && none(Building::Guildhall);
-        if self.full && self.barren.is_none() {
+        if filled {
+            // What else there is to do with the gold of a town that has all this.
+            let kinds = [Building::Garden, Building::Orchard, Building::Inn, Building::Square];
+            let more = match kinds.into_iter().find(|&kind| none(kind) && can(kind)) {
+                _ if !tuning.money || nobody(Need::Comfort) || none(Building::Chapel) => None,
+                _ if can(Building::Guildhall) => Some("another guildhall"),
+                Some(Building::Garden) => Some("a garden"),
+                Some(Building::Orchard) => Some("an orchard"),
+                Some(Building::Inn) => Some("an inn"),
+                Some(_) => Some("a square"),
+                None => None,
+            };
+            if let Some(more) = more.filter(|_| !chapel && !(cross && taller)) {
+                return say(&format!("No ground is free: draw another road, or place {more}, and houses by it have room for more"));
+            }
             return say(match chapel {
                 true => "No ground is free: draw another road, or place a chapel",
                 _ if cross && taller => "No ground is free: draw another road, or set a stone cross, and houses by it grow taller",
@@ -824,15 +849,18 @@ impl Town {
                 _ => "No ground is free: draw another road",
             });
         }
-        if chapel {
-            return say("The town has earned a chapel: by it, houses in a better street grow to three floors");
+        if chapel && (!self.full || self.wanting.len() <= 2) {
+            return say(match nobody(Need::Comfort) {
+                true => "The town has earned a chapel: by it and a stone cross, houses grow to three floors",
+                false => "The town has earned a chapel: by it, houses in a better street grow to three floors",
+            });
         }
         if held(Need::Water) > 2 && !begun(Building::Well) {
             return say("The wells are full: set another, or draw another road");
         }
         match self.barren {
             _ if !self.full => None,
-            Some(Need::Water) => say("Free ground wants a well with water to spare"),
+            Some(Need::Water) => say("Free ground wants a well with water to spare, or draw another road"),
             Some(Need::Bread) if self.hungry > 0 => say("Free ground wants bread to spare: lay out a field, or build another windmill"),
             Some(Need::Bread) => say(&format!("Free ground wants bread to spare: {}, or draw another road", one(Building::Mill))),
             Some(_) => say(&format!("Free ground wants work to spare: {}, or draw another road", one(Building::Market))),

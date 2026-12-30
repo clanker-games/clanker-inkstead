@@ -323,7 +323,7 @@ pub fn about(house: &House, world: &World) -> String {
     if let Some(building) = Building::of(house.kind) {
         let title = Tool::Place(building).title();
         if building == Building::Chapel {
-            return format!("{title}: houses in reach grow to three floors");
+            return format!("{title}: houses in reach, in a better street, grow to three floors");
         }
         if building.gives() == Need::Comfort {
             return format!("{title}: houses in reach have room for more");
@@ -349,6 +349,7 @@ pub fn about(house: &House, world: &World) -> String {
         return "A barn".to_string();
     }
     let lived = match (house.families, room) {
+        (n, _) if house.kind.has_garden() && n > room => format!("{n} families, fed by their garden"),
         (n, _) if house.kind.has_garden() && n > 0 => format!("{n} of {room} families, fed by their garden"),
         (0, _) => "Empty".to_string(),
         (n, 1) => format!("{n} family"),

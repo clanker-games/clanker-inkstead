@@ -247,6 +247,11 @@ impl Build {
         self.patch(town, tuning).filter(|_| self.placed.is_none() || self.unfit.is_some())
     }
 
+    /// Why the field that was drawn just now was not laid out.
+    pub fn refused_field(&self) -> Option<Unfit> {
+        self.unfit.filter(|_| self.tool == Some(Tool::Field) && self.corner.is_none()).map(|(why, _)| why)
+    }
+
     /// The field a press would give up.
     pub fn doomed_field(&self, town: &Town) -> Option<u32> {
         let (Some(Tool::TakeUp), Some(at)) = (self.tool, self.hover) else {

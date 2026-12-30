@@ -4,11 +4,11 @@
 use engine::prelude::*;
 use inkstead::build::Tool;
 use inkstead::homes::Kind;
-use inkstead::needs::{Building, Met, Rank};
+use inkstead::needs::{Building, Met, Need, Rank};
 use inkstead::purse::{Purse, UNDO, pays};
 use inkstead::roads::{Refusal, RoadSize, plan};
 use inkstead::site::Unfit;
-use inkstead::town::Town;
+use inkstead::town::{House, Town, Wanting};
 use inkstead::{CANVAS, Event, Tuning, World, ledger, menu};
 
 use crate::needs::free;
@@ -253,6 +253,132 @@ fn a_tall_house_wants_a_better_street() {
     assert!(tall(&town) > 0);
 }
 
+/// A street of full houses with all they need but a chapel, with the ground for more about it.
+fn street(tuning: &Tuning) -> (Town, Rng) {
+    let (mut town, mut rng) = hamlet(tuning, 100_000);
+    lay(&mut town, RoadSize::Street, vec2(0.0, 0.0), vec2(0.0, 1300.0), tuning);
+    for (building, at) in [
+        (Building::Well, vec2(300.0, 90.0)),
+        (Building::Well, vec2(200.0, 700.0)),
+        (Building::Mill, vec2(200.0, 1100.0)),
+        (Building::Market, vec2(300.0, -90.0)),
+    ] {
+        place(&mut town, building, at, tuning);
+    }
+    wait(&mut town, &mut rng, tuning, 200.0);
+    (town, rng)
+}
+
+fn floors(town: &Town, least: impl Fn(&House) -> bool) -> u32 {
+    let of = |house: &House| if let Kind::Home(home) = house.kind { home.floors as u32 } else { 0 };
+    town.houses.iter().filter(|house| least(house)).map(of).sum()
+}
+
+/// What made room for its last family went, and that family stays: the house grows all the same.
+#[test]
+fn a_crowded_house_grows() {
+    let tuning = dear();
+    let (mut town, mut rng) = street(&tuning);
+    let garden = place(&mut town, Building::Garden, vec2(-200.0, 300.0), &tuning);
+    wait(&mut town, &mut rng, &tuning, 12.0);
+    town.take_down(garden, &mut Vec::new());
+    wait(&mut town, &mut rng, &tuning, 300.0);
+    let stuck = |house: &&House| {
+        let low = matches!(house.kind, Kind::Home(home) if home.floors < home.most.min(2));
+        low && house.families > house.room() && house.met.water && house.met.bread && house.met.work
+    };
+    assert_eq!(town.houses.iter().filter(stuck).count(), 0);
+}
+
+/// A chapel that is taken away again for all its gold has raised no house.
+#[test]
+fn nothing_is_raised_by_a_chapel_lent_for_nothing() {
+    let mut tuning = dear();
+    tuning.chapel.first = 0;
+    let (mut town, mut rng) = street(&tuning);
+    place(&mut town, Building::Garden, vec2(-200.0, 300.0), &tuning);
+    wait(&mut town, &mut rng, &tuning, 200.0);
+    let tall = |town: &Town| floors(town, |house| matches!(house.kind, Kind::Home(home) if home.floors > 2));
+    let gold = town.purse.gold;
+    let chapel = place(&mut town, Building::Chapel, vec2(-200.0, 700.0), &tuning);
+    wait(&mut town, &mut rng, &tuning, 19.0);
+    town.take_down(chapel, &mut Vec::new());
+    assert!(town.purse.gold >= gold);
+    wait(&mut town, &mut rng, &tuning, 100.0);
+    assert_eq!(tall(&town), 0);
+    // One that stands does raise them.
+    place(&mut town, Building::Chapel, vec2(-200.0, 700.0), &tuning);
+    wait(&mut town, &mut rng, &tuning, 200.0);
+    assert!(tall(&town) > 0);
+}
+
+/// Who has no water stays, in the house as it is.
+#[test]
+fn no_house_grows_that_lacks_something() {
+    let tuning = dear();
+    let (mut town, mut rng) = street(&tuning);
+    place(&mut town, Building::Garden, vec2(-200.0, 300.0), &tuning);
+    place(&mut town, Building::Chapel, vec2(-200.0, 700.0), &tuning);
+    let wells: Vec<u32> = town.houses.iter().filter(|house| Building::of(house.kind) == Some(Building::Well)).map(|house| house.id).collect();
+    for well in wells {
+        town.take_down(well, &mut Vec::new());
+    }
+    let before = floors(&town, |_| true);
+    let count = town.houses.len();
+    wait(&mut town, &mut rng, &tuning, 200.0);
+    assert!(town.houses.len() <= count && floors(&town, |_| true) <= before);
+}
+
+/// The road laid last can be undone by itself, whatever was drawn from its end.
+#[test]
+fn a_new_road_is_undone_by_itself() {
+    let tuning = dear();
+    let (mut town, mut rng) = hamlet(&tuning, 1000);
+    let from = town.roads[0].to;
+    let on = (town.roads[0].to - town.roads[0].from).normalized();
+    wait(&mut town, &mut rng, &tuning, 30.0);
+    let gold = town.purse.gold;
+    let size = town.roads[0].size;
+    lay(&mut town, size, from, from + on * 1000.0, &tuning);
+    let new = town.roads.last().expect("laid").id;
+    let paid = gold - town.purse.gold;
+    lay(&mut town, RoadSize::Path, from, from + vec2(-on.y, on.x) * 400.0, &tuning);
+    let side = town.roads.last().expect("laid").id;
+    town.take_up(side, &mut Vec::new());
+    assert!(paid > 0 && town.roads.len() == 2, "{paid} {}", town.roads.len());
+    town.take_up(new, &mut Vec::new());
+    assert_eq!((town.purse.gold, town.roads.len()), (gold, 1));
+}
+
+/// What has to wait for gold hides nothing that can be done now, and a few houses hide no
+/// ground that wants something else.
+#[test]
+fn the_page_tells_what_can_be_done() {
+    let mut tuning = dear();
+    tuning.chapel.first = 0;
+    tuning.guildhall.first = 0;
+    let (mut town, _) = street(&tuning);
+    let told = |town: &Town| town.advice(&tuning).map_or(String::new(), |(words, _)| words);
+    assert!(told(&town).contains("guildhall"), "{}", told(&town));
+    town.purse.gold = 10;
+    let said = told(&town);
+    assert!(!said.contains("guildhall") && !said.contains("chapel") && !said.is_empty(), "{said}");
+    // Three houses at the end of their work, and more ground that wants water.
+    town.full = true;
+    town.barren = Some(Need::Water);
+    let places: Vec<Vec2> = town.houses.iter().map(|house| house.at).collect();
+    town.wanting = places.iter().take(4).map(|&at| Wanting { at, facing: 0.0, need: Need::Water }).collect();
+    for house in &mut town.houses {
+        (house.held, house.met.water, house.met.bread, house.met.work) = (None, true, true, true);
+    }
+    for house in town.houses.iter_mut().filter(|house| house.kind.room() > 0).take(3) {
+        house.held = Some(Need::Work);
+    }
+    assert!(told(&town).contains("Free ground wants a well"), "{}", told(&town));
+    town.wanting.truncate(2);
+    assert!(told(&town).contains("houses want more work"), "{}", told(&town));
+}
+
 fn at(world: &World, place: Vec2) -> (i32, i32) {
     let on = world.view.camera(&world.tuning).project(place.at_height(0.0), CANVAS).expect("before the camera");
     (on.x as i32, on.y as i32)
@@ -286,6 +412,8 @@ fn what_is_too_dear_is_refused() {
         let events = press(&mut world, to, false);
         assert!(events.contains(&why), "{tool:?}: {events:?}");
     }
+    // Told as it is, and not as what a field at the quill would lack.
+    assert_eq!(world.build.refused_field(), Some(Unfit::Gold));
     assert_eq!((world.town.purse.gold, world.town.roads.len(), world.town.fields.len()), (3, 1, 0));
     // The footpath is free.
     world.build.tool = Some(Tool::Road(RoadSize::Path));

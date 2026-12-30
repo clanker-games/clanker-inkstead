@@ -262,6 +262,8 @@ pub fn draw(world: &World, d: &mut DrawList) {
     let said = match (&site, looked_at) {
         (Some(site), _) => Some(with_price(site_words(site, &gain, world), site.unfit.is_none(), site.price, world)),
         (None, Some(house)) => Some((ledger::about(house, world), WORDS)),
+        // Why the field that was drawn just now was not laid out.
+        _ if world.build.refused_field().is_some() => world.build.refused_field().map(|why| (why.words().to_string(), KEYS)),
         _ => world.build.shown_patch(&world.town, &world.tuning).map(|patch| {
             with_price(patch_words(&patch, world), patch.unfit.is_none(), patch.price, world)
         }).or_else(|| {
@@ -310,12 +312,18 @@ fn site_words(site: &Site, gain: &Gain, world: &World) -> (String, Color) {
             ("New houses can come here".to_string(), true)
         }
         (_, 0) if gain.room > 0 => {
-            ("Room for more in the houses by it, once there is more water, bread and work".to_string(), true)
+            ("Room for more by it, once there is more water, bread and work".to_string(), true)
         }
         (Building::Chapel, 0) => ("No house in reach would grow by it".to_string(), false),
         (Building::Chapel, many) => {
             let plain = |house: &crate::town::House| gain.houses.contains(&house.id) && house.comforts == 0;
-            let too = if world.town.houses.iter().any(plain) { ", with a cross or a garden by them too" } else { "" };
+            let too = if world.town.houses.iter().any(plain) { match many {
+                    1 => ", with a cross or a garden by it too",
+                    _ => ", with a cross or a garden by them too",
+                }
+            } else {
+                ""
+            };
             let houses = if many == 1 { "A house".to_string() } else { format!("{many} houses") };
             (format!("{houses} can grow taller by it{too}"), true)
         }
@@ -337,8 +345,10 @@ fn site_words(site: &Site, gain: &Gain, world: &World) -> (String, Color) {
         },
         (_, many) => (format!("{} for {} more", capital(of), families(many)), true),
     };
+    // While the gold is short, how long that lasts is told instead.
+    let enough = !world.tuning.money || world.town.purse.has(site.price);
     let words = match (gain.pays + 50) / 100 {
-        0 => words,
+        gold if gold == 0 || !enough => words,
         gold => format!("{words}, +{gold} gold a minute"),
     };
     let gone = world.town.houses.iter().filter(|house| site.gone.contains(&house.id));
@@ -401,7 +411,13 @@ fn draw_word(world: &World, camera: &Camera3, d: &mut DrawList) {
                 let costs = ledger::costs(plan.price(), world);
                 let enough = costs.as_ref().is_none_or(|(_, enough)| *enough);
                 let ink = if goes.is_some() || !enough || build.refused.is_some() { KEYS } else { WORDS };
-                let words: Vec<String> = costs.map(|(words, _)| words).into_iter().chain(goes.map(|goes| capital(&goes))).collect();
+                let houses: u32 = town.in_the_way(&plan).map(|house| house.back(town.clock)).sum();
+                let ways = town.fields_in_the_way(&plan);
+                let fields = town.fields.iter().filter(|field| ways.contains(&field.id));
+                let back = houses + fields.map(|field| field.back(town.clock)).sum::<u32>();
+                let back = (back > 0).then(|| format!("{back} gold comes back"));
+                let goes = goes.map(|goes| capital(&goes));
+                let words: Vec<String> = costs.map(|(words, _)| words).into_iter().chain(goes).chain(back).collect();
                 if !words.is_empty() {
                     menu::slip(at, &words.join(". "), ink, d);
                 }

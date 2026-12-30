@@ -136,10 +136,11 @@ impl House {
     /// Has what is shared out to it, and tells how many families that fills it to.
     fn is_given(&mut self, met: Met, by: [u32; 5], comforts: u32, wants: Wants) -> u32 {
         let before = self.met.keeps(self.room(), wants);
+        let had = self.met.chapel && self.comforts > 0;
         (self.met, self.by, self.comforts) = (met, by, comforts);
         let keeps = met.keeps(self.room(), wants);
         // A change for the better or the worse takes its time from when it comes.
-        if keeps != before {
+        if keeps != before || !had && met.chapel && comforts > 0 {
             self.since = 0;
         }
         keeps
@@ -736,9 +737,7 @@ impl Town {
         }
         for _ in 0..12 {
             if plots.is_empty() {
-                self.full = true;
-                self.barren = lacked.into_iter().min_by_key(|&(more, need)| (more, need as usize)).map(|(_, need)| need);
-                return None;
+                break;
             }
             let plot = plots.swap_remove(rng.index(plots.len()));
             let Err(need) = self.has_room(&plot, tuning) else {
@@ -747,10 +746,16 @@ impl Town {
                 self.wanting.clear();
                 return Some(plot);
             };
-            self.barren = Some(need);
             self.wants_there(&plot.house(), need);
             lacked.push((false, need));
         }
+        // So many tried in vain are as good as none.
+        self.full = true;
+        // What most of them lack, by that alone if there are some of those: one stray
+        // plot does not speak for the rest.
+        let alone = lacked.iter().filter(|(more, _)| !more).count() > 2;
+        let of = |need: Need| lacked.iter().filter(|&&(more, lack)| lack == need && !(alone && more)).count();
+        self.barren = Need::ALL.into_iter().rev().max_by_key(|&need| of(need)).filter(|&need| of(need) > 0);
         None
     }
 
@@ -951,6 +956,8 @@ impl Town {
             house.since = house.since.saturating_add(SHARE as i32);
             let waited = house.since as f32 * DT / house.pace();
             let due = |seconds: f32| waited >= seconds;
+            // Longer than a chapel can be had for nothing, `UNDO`.
+            let slow = if matches!(house.kind, Kind::Home(home) if home.floors >= 2) { 2.2 } else { 1.0 };
             if house.families >= keeps {
                 house.held = None;
             }
@@ -988,12 +995,12 @@ impl Town {
                 if due(tuning.fall_after) {
                     fallen.push(house.id);
                 }
-            } else if house.families == room
-                && met.work
+            } else if house.families >= room
+                && keeps >= room
                 && let Kind::Home(home) = &mut house.kind
                 && home.floors < home.most
                 && (home.floors < 2 || met.chapel && house.comforts > 0)
-                && house.since as f32 * DT >= tuning.rise_after * (0.7 + 0.6 * chance(house.id, 60))
+                && house.since as f32 * DT >= tuning.rise_after * slow * (0.7 + 0.6 * chance(house.id, 60))
             {
                 home.floors += 1;
                 house.since = 0;

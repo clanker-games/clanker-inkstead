@@ -111,7 +111,8 @@ impl Road {
     /// The two pieces that meet at `at` as one, when they are the parts of one line and
     /// alike in all else. A bend and its chord meet at both ends, so it is told which.
     fn joined(&self, other: &Road, at: Vec2) -> Option<Road> {
-        if (self.size, self.width) != (other.size, other.width) || self.id == other.id {
+        // One laid later can still be undone by itself.
+        if (self.size, self.width, self.laid) != (other.size, other.width, other.laid) || self.id == other.id {
             return None;
         }
         let to_it = |curve: Curve| if curve.to == at { curve } else { curve.reversed() };
@@ -119,7 +120,6 @@ impl Road {
         // What the whole cost is what the parts did.
         let [a, b] = [self, other].map(|road| road.line().length());
         Some(Road {
-            laid: self.laid.min(other.laid),
             cost: if self.cost == other.cost { self.cost } else { (self.cost * a + other.cost * b) / (a + b) },
             ..self.along(if self.to == at { one } else { one.reversed() })
         })

@@ -17,6 +17,8 @@ v0.3, dated today, and commits nothing. -->
 - Families need water, bread and work: place wells, mills and markets where they can walk to them. Wide roads are quicker to walk.
 - People walk the streets: to the well, to the mill for bread, to work, to church and to one another. Point at one to read who it is and where they are off to.
 - Lay out fields beside a road, as large as you like. A windmill grinds far more with fields near it, and the crops are sown, ripen and are cut.
+- Families pay gold each minute, more for each thing they have: water, bread, work and a prettier street. Roads, fields and buildings cost it, and each further building of a kind costs more. Footpaths and the first well are free, and with too little gold there is nothing to fear but a wait.
+- Whoever has moved in stays. What you remove gives half its gold back, or all of it when it was only just built.
 - A watermill on the river feeds the most families of all, and a fishery feeds some with no field.
 - More places of work: a smithy, and a quarry at the foot of a hill.
 - Squares with a fountain, gardens, orchards, inns and stone crosses make a street better to live in: houses there have room for more families, and put out flowers and banners.
@@ -24,8 +26,9 @@ v0.3, dated today, and commits nothing. -->
 - Pigs in the orchards, sheep on the stubble, swans and fishing boats on the river, and carts that bring the grain to the mill.
 - The border of the page is painted as the town grows, with beasts in its margins, and a picture for each great thing the town does.
 - Seven achievements.
-- A street that is served well fills up and its houses grow taller. One that is not empties, and its houses fall down.
-- At 30 families the hamlet is a village and a house with no bread empties, and at 80 it is a town and one with no work does.
+- A street that is served well fills up and its houses grow taller. One that is not stands still, and pays less.
+- At 30 families the hamlet is a village, where nobody new comes to a house with no bread, and at 80 a town, where nobody new comes to one with no work.
+- By a chapel, in a street with a garden or a stone cross, houses grow to three floors.
 - Earn a chapel at 40 families and a guildhall at 100, and place them yourself.
 - Curved roads: switch them on, draw a road, then move the mouse to bend it and click.
 - Remove a road, and the houses that stood on it go too.
