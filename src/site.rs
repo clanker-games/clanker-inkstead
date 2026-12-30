@@ -43,6 +43,8 @@ pub enum Unfit {
     NoWay,
     /// The town has too few families for one more.
     NotEarned,
+    /// It has too little gold for it.
+    Gold,
 }
 
 impl Unfit {
@@ -61,6 +63,7 @@ impl Unfit {
             Unfit::NotAtHill => "Set it at the foot of a hill",
             Unfit::NoWay => "No road is near enough to it",
             Unfit::NotEarned => "The town is too small for one more",
+            Unfit::Gold => "Not enough gold yet",
         }
     }
 }
@@ -74,6 +77,8 @@ pub struct Site {
     /// The homes that would go.
     pub gone: Vec<u32>,
     pub unfit: Option<Unfit>,
+    /// What it costs, which it is not unfit for: what would come of it is told all the same.
+    pub price: u32,
 }
 
 /// What would come of a building.
@@ -94,6 +99,9 @@ pub struct Gain {
     pub near: usize,
     /// Of a mill, the families it has grain for.
     pub brings: u32,
+    /// What the families there are would pay more in a minute, in hundredths of a piece of
+    /// gold.
+    pub pays: u32,
 }
 
 impl Town {
@@ -113,6 +121,7 @@ impl Town {
             house: stood(place, vec2(0.0, 1.0)),
             gone: Vec::new(),
             unfit: Some(if self.may(building, tuning) { Unfit::NoRoad } else { Unfit::NotEarned }),
+            price: self.price(building, tuning),
         };
         let ways = roads::ways(&self.roads);
         let nearest = (ways.iter())
@@ -189,6 +198,7 @@ impl Town {
                 true => Unfit::NotAtHill,
                 false => Unfit::NotAtRiver,
             }),
+            price: self.price(building, tuning),
         };
         let foot = if by_hill {
             // Into the hill as far as its cut goes.
@@ -300,6 +310,8 @@ impl Town {
         let mut families = families(&houses);
         let mut supply = reach.deal(&families);
         let need = site.building.gives();
+        let with = (0..houses.len()).map(|k| (families[k], supply.met[k], reach.comforts[k]));
+        let pays = Town::rate(with, tuning).saturating_sub(self.rate_now(tuning));
         let comes = site.building.is_comfort().then(|| self.comes_by(&houses, &reach, &supply, need, tuning));
         let (mut gains, mut count, mut room) = (Vec::new(), 0, 0);
         for (k, house) in houses.iter().enumerate() {
@@ -338,6 +350,7 @@ impl Town {
             room,
             near: reach.pairs(need).filter(|&(_, by)| by + 1 == houses.len()).count(),
             brings: if site.building.is_mill() { reach.serves[houses.len() - 1] } else { 0 },
+            pays: if tuning.money { pays } else { 0 },
             ..self.opens(site, &supply, &reach, &houses, tuning)
         }
     }

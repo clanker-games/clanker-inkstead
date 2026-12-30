@@ -6,6 +6,7 @@ mod build;
 mod curves;
 mod dependencies;
 mod folk;
+mod gold;
 mod homes;
 mod land;
 mod life;

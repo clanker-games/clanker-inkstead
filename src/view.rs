@@ -260,9 +260,11 @@ pub fn draw(world: &World, d: &mut DrawList) {
     menu::draw(world, d);
     draw_word(world, &camera, d);
     let said = match (&site, looked_at) {
-        (Some(site), _) => Some(site_words(site, &gain, world)),
+        (Some(site), _) => Some(with_price(site_words(site, &gain, world), site.unfit.is_none(), site.price, world)),
         (None, Some(house)) => Some((ledger::about(house, world), WORDS)),
-        _ => world.build.shown_patch(&world.town).map(|patch| patch_words(&patch, world)).or_else(|| {
+        _ => world.build.shown_patch(&world.town, &world.tuning).map(|patch| {
+            with_price(patch_words(&patch, world), patch.unfit.is_none(), patch.price, world)
+        }).or_else(|| {
             ledger::met(world)
                 .map(|walker| walker.about(&world.town))
                 .or_else(|| ledger::field(world).map(|field| ledger::about_field(field, world)))
@@ -275,6 +277,14 @@ pub fn draw(world: &World, d: &mut DrawList) {
         menu::slip(menu::slip_foot(at), &words, ink, d);
     }
     menu::draw_hints(world, d);
+}
+
+/// What is told of a thing in hand, with what it costs before it.
+fn with_price((words, ink): (String, Color), fits: bool, price: u32, world: &World) -> (String, Color) {
+    match ledger::costs(price, world).filter(|_| fits) {
+        Some((costs, enough)) => (format!("{costs}. {words}"), if enough { ink } else { KEYS }),
+        None => (words, ink),
+    }
 }
 
 /// What is told of a building in hand: why it cannot be placed, what goes for it, or what
@@ -303,8 +313,12 @@ fn site_words(site: &Site, gain: &Gain, world: &World) -> (String, Color) {
             ("Room for more in the houses by it, once there is more water, bread and work".to_string(), true)
         }
         (Building::Chapel, 0) => ("No house in reach would grow by it".to_string(), false),
-        (Building::Chapel, 1) => ("A house can grow taller by it".to_string(), true),
-        (Building::Chapel, many) => (format!("{many} houses can grow taller by it"), true),
+        (Building::Chapel, many) => {
+            let plain = |house: &crate::town::House| gain.houses.contains(&house.id) && house.comforts == 0;
+            let too = if world.town.houses.iter().any(plain) { ", with a cross or a garden by them too" } else { "" };
+            let houses = if many == 1 { "A house".to_string() } else { format!("{many} houses") };
+            (format!("{houses} can grow taller by it{too}"), true)
+        }
         (Building::Guildhall, 1..) => (format!("Work and room for {} more", families(gain.count)), true),
         _ if building.gives() == Need::Comfort => match gain.count {
             0 if gain.near == 0 => ("No house is in its reach".to_string(), false),
@@ -322,6 +336,10 @@ fn site_words(site: &Site, gain: &Gain, world: &World) -> (String, Color) {
             None => ("No families in reach need it yet".to_string(), false),
         },
         (_, many) => (format!("{} for {} more", capital(of), families(many)), true),
+    };
+    let words = match (gain.pays + 50) / 100 {
+        0 => words,
+        gold => format!("{words}, +{gold} gold a minute"),
     };
     let gone = world.town.houses.iter().filter(|house| site.gone.contains(&house.id));
     match ledger::will_go(gone, 0) {
@@ -379,15 +397,35 @@ fn draw_word(world: &World, camera: &Camera3, d: &mut DrawList) {
         let begun = short && !bending;
         match (plan.refusal, gone) {
             (Some(why), _) if !begun || build.refused.is_some() => menu::slip(at, why.words(), KEYS, d),
-            (None, Some(goes)) => menu::slip(at, &capital(&goes), KEYS, d),
+            (None, goes) => {
+                let costs = ledger::costs(plan.price(), world);
+                let enough = costs.as_ref().is_none_or(|(_, enough)| *enough);
+                let ink = if goes.is_some() || !enough || build.refused.is_some() { KEYS } else { WORDS };
+                let words: Vec<String> = costs.map(|(words, _)| words).into_iter().chain(goes.map(|goes| capital(&goes))).collect();
+                if !words.is_empty() {
+                    menu::slip(at, &words.join(". "), ink, d);
+                }
+            }
             _ => {}
         }
     } else if let Some((why, _)) = build.refused {
         menu::slip(vec2(CANVAS.0 as f32 / 2.0, menu::over()), why.words(), KEYS, d);
-    } else if let (Some(id), Some(at)) = (build.doomed(town), build.hover)
-        && let Some(goes) = ledger::will_go(town.left_by(id).into_iter(), town.fields_left_by(id).len())
-        && let Some(at) = by(at)
-    {
-        menu::slip(at, &capital(&goes), KEYS, d);
+    } else if let Some(at) = build.hover.and_then(by) {
+        // What would be removed, and what comes back for it.
+        let (goes, back) = if let Some(id) = build.doomed(town) {
+            (ledger::will_go(town.left_by(id).into_iter(), town.fields_left_by(id).len()), town.back_for_road(id))
+        } else if let Some(house) = build.doomed_building(town) {
+            (None, house.back(town.clock))
+        } else if let Some(id) = build.doomed_field(town) {
+            (None, town.fields.iter().find(|field| field.id == id).map_or(0, |field| field.back(town.clock)))
+        } else {
+            return;
+        };
+        let back = (back > 0).then(|| format!("{back} gold comes back"));
+        let ink = if goes.is_some() { KEYS } else { WORDS };
+        let words: Vec<String> = goes.map(|goes| capital(&goes)).into_iter().chain(back).collect();
+        if !words.is_empty() {
+            menu::slip(at, &words.join(". "), ink, d);
+        }
     }
 }

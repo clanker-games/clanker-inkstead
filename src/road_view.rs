@@ -301,7 +301,7 @@ pub fn draw_outline(world: &World, camera: &Camera3, d: &mut DrawList) {
     if let Some(field) = build.doomed_field(town).and_then(|id| town.fields.iter().find(|field| field.id == id)) {
         outline(&field.slab().corners(), KEYS, camera, d);
     }
-    if let Some(patch) = build.shown_patch(town) {
+    if let Some(patch) = build.shown_patch(town, &world.tuning) {
         let color = if patch.unfit.is_some() { KEYS } else { SOUND_ROAD };
         outline(&patch.field.slab().corners(), color, camera, d);
         if patch.unfit != Some(Unfit::NoRoad) {
@@ -448,7 +448,7 @@ pub fn draw_hand(world: &World, build: &Build, tuning: &Tuning, d: &mut DrawList
             doom(house, d);
         }
     }
-    if let Some(patch) = build.shown_patch(town).filter(|patch| patch.unfit.is_none()) {
+    if let Some(patch) = build.shown_patch(town, &world.tuning).filter(|patch| patch.unfit.is_none()) {
         for house in town.houses.iter().filter(|house| patch.gone.contains(&house.id)) {
             doom(house, d);
         }

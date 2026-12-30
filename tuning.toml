@@ -16,40 +16,60 @@ hills = true           # and hills
 windy = 30             # families more that a windmill feeds near a hill
 windy_reach = 420.0    # how near that is, from the hill's foot
 needs = true           # false: families want nothing, and houses come wherever there is a road
-patience = 60.0        # seconds the first families wait for water before they think of leaving
+money = true           # false: everything is free
+leaving = false        # whether families go when a house has not what the town wants: for when bad things come
+patience = 60.0        # with `leaving`, seconds the first families wait for water before they think of it
 come_after = 3.0       # seconds from one family to the next in a house that has what they need
-leave_after = 16.0     # seconds from one family that leaves to the next, in one that has not
-fall_after = 40.0      # seconds an empty house without water stands
-hold_out = 40.0        # seconds the last family of a house stays without bread in a village, or work in a town
-village_at = 30        # families that make it a village, where no house stays lived in without bread
-town_at = 80           # families that make it a town, where none does without work
+leave_after = 16.0     # with `leaving`, seconds from one family that goes to the next, in one that has not
+fall_after = 40.0      # seconds a house stands that nobody comes to
+hold_out = 40.0        # with `leaving`, seconds the last family of a house stays without bread or work
+village_at = 30        # families that make it a village, where nobody comes to a house without bread
+town_at = 80           # families that make it a town, where nobody comes to one without work
 rise_after = 14.0      # seconds a full house whose needs are met takes to get a floor more
+
+# What a family pays in a minute, in gold: a little with nothing, and more for each thing its
+# house has. See `src/purse.rs`.
+[gold]
+begins = 600           # what a new town has
+least = 10.0           # what comes in in a minute at the least, so that nobody waits forever
+family = 0.5
+water = 1.0
+bread = 1.0
+work = 1.0
+comfort = 0.5          # for each family more that its house has room for by the comforts about it
 
 # The roads: how wide each is, the room left between two houses beside it, and what a
 # unit of it costs to walk, in units of a lane. A width is for the roads laid after it
-# is changed.
+# is changed. `gold` is what 200 units of it cost, about a house's length.
 [path]
 width = 56.0
 gap = 70.0
 pace = 1.25
+gold = 0.0
 
 [lane]
 width = 104.0
 gap = 10.0
 pace = 1.0
+gold = 6.0
 
 [street]
 width = 172.0
 gap = 0.0
 pace = 0.75
+gold = 16.0
 
 # What the player places: the families each serves, how far along the roads they walk to
 # it, the families the town must have for the first, and how many more for each after it.
+# The first costs `gold`, and each after it `more` of that more than the last. The first
+# well is free.
 [well]
 serves = 30
 reach = 900.0
 first = 0
 every = 0
+gold = 30.0
+more = 0.5
 
 [mill]
 serves = 70
@@ -57,24 +77,32 @@ own = 20               # families it feeds with no field but its own; more by th
 reach = 2400.0
 first = 0
 every = 0
+gold = 80.0
+more = 1.25
 
 [market]
 serves = 50
 reach = 2000.0
 first = 0
 every = 0
+gold = 100.0
+more = 1.25
 
 [chapel]
 serves = 0
 reach = 1300.0
 first = 40
 every = 40
+gold = 400.0
+more = 1.5
 
 [guildhall]
 serves = 120
 reach = 2400.0
 first = 100
 every = 100
+gold = 1500.0
+more = 1.5
 
 [watermill]
 serves = 120
@@ -82,24 +110,32 @@ own = 0
 reach = 2400.0
 first = 40
 every = 40
+gold = 220.0
+more = 1.0
 
 [fishery]
 serves = 25
 reach = 1200.0
 first = 10
 every = 15
+gold = 90.0
+more = 1.0
 
 [smithy]
 serves = 60
 reach = 2000.0
 first = 20
 every = 60
+gold = 200.0
+more = 1.0
 
 [quarry]
 serves = 60
 reach = 1900.0
 first = 30
 every = 60
+gold = 220.0
+more = 1.0
 
 # What makes a street a better one: a house by one has room for a family more, by two
 # kinds for two and by four for three. The guildhall is a kind too.
@@ -108,32 +144,43 @@ serves = 0
 reach = 420.0
 first = 8
 every = 10
+gold = 40.0
+more = 0.5
 
 [garden]
 serves = 0
 reach = 650.0
 first = 20
 every = 15
+gold = 100.0
+more = 1.0
 
 [orchard]
 serves = 0
 reach = 750.0
 first = 30
 every = 20
+gold = 140.0
+more = 1.0
 
 [inn]
 serves = 0
 reach = 900.0
 first = 35
 every = 35
+gold = 350.0
+more = 1.25
 
 [square]
 serves = 0
 reach = 1000.0
 first = 50
 every = 50
+gold = 700.0
+more = 1.5
 
 # The fields: so many squares of 60 by 60 feed a family, and their grain goes so far.
 [field]
 tiles = 1.6
 reach = 2400.0
+gold = 1.0             # a square

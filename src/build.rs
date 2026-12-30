@@ -190,7 +190,7 @@ impl Build {
         let width = tuning.road(size).width;
         let roads = &town.roads;
         let Some((end, ground)) = draft.end else {
-            let mut plan = roads::plan(roads, size, width, draft.from, to);
+            let mut plan = roads::plan(roads, size, width, draft.from, to).priced(tuning);
             if !self.curved {
                 return Some(town.over(plan));
             }
@@ -202,7 +202,7 @@ impl Build {
         };
         let ends = [draft.from, end].map(|place| roads::snap(roads, place, width));
         let curve: Curve = roads::bent(roads, ends[0], ends[1], to - ground);
-        Some(town.over(roads::plan_along(roads, size, width, curve)))
+        Some(town.over(roads::plan_along(roads, size, width, curve).priced(tuning)))
     }
 
     /// Where a road would begin, when none is drawn yet.
@@ -230,20 +230,21 @@ impl Build {
     }
 
     /// The field as it would be laid out now: a plain one until one is drawn.
-    pub fn patch(&self, town: &Town) -> Option<Patch> {
+    pub fn patch(&self, town: &Town, tuning: &Tuning) -> Option<Patch> {
         let (Some(Tool::Field), Some(at)) = (self.tool, self.hover) else {
             return None;
         };
-        Some(match self.corner {
+        let patch = match self.corner {
             Some(from) if from.distance(at) > DRAG_GROUND => town.patch(from, Some(at)),
             Some(from) => town.patch(from, None),
             None => town.patch(at, None),
-        })
+        };
+        Some(patch.priced(tuning))
     }
 
     /// The same, to be shown: not over the one that was laid out just now.
-    pub fn shown_patch(&self, town: &Town) -> Option<Patch> {
-        self.patch(town).filter(|_| self.placed.is_none() || self.unfit.is_some())
+    pub fn shown_patch(&self, town: &Town, tuning: &Tuning) -> Option<Patch> {
+        self.patch(town, tuning).filter(|_| self.placed.is_none() || self.unfit.is_some())
     }
 
     /// The field a press would give up.
@@ -381,11 +382,12 @@ impl Build {
                 } else if !input.mouse_left && prev.mouse_left && self.corner.is_some() {
                     // To where it was last shown.
                     self.hover = self.hover.or(shown);
-                    let patch = self.patch(town);
+                    let patch = self.patch(town, tuning);
                     self.corner = None;
                     let Some(patch) = patch else { return };
-                    self.unfit = patch.unfit.map(|why| (why, TOLD));
-                    match patch.unfit {
+                    let unfit = patch.unfit.or((!town.purse.has(patch.price)).then_some(Unfit::Gold));
+                    self.unfit = unfit.map(|why| (why, TOLD));
+                    match unfit {
                         Some(why) => events.push(Event::NotPlaced { why }),
                         None => {
                             town.sow(&patch, events);
@@ -396,8 +398,9 @@ impl Build {
             }
             Some(Tool::Place(_)) if pressed.mouse_left => {
                 let Some(site) = self.site(town, tuning) else { return };
-                self.unfit = site.unfit.map(|why| (why, TOLD));
-                match site.unfit {
+                let unfit = site.unfit.or((!town.purse.has(site.price)).then_some(Unfit::Gold));
+                self.unfit = unfit.map(|why| (why, TOLD));
+                match unfit {
                     Some(why) => events.push(Event::NotPlaced { why }),
                     None => {
                         town.place(&site, events);
@@ -508,7 +511,8 @@ impl Build {
 
     /// Lays the road, or says why not.
     fn lay(&mut self, plan: &Plan, town: &mut Town, events: &mut Vec<Event>) -> bool {
-        if let Some(why) = plan.refusal {
+        let why = plan.refusal.or((!town.purse.has(plan.price())).then_some(Refusal::Gold));
+        if let Some(why) = why {
             self.refuse(why, events);
             return false;
         }

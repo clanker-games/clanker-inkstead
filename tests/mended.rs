@@ -120,6 +120,10 @@ fn a_field_is_asked_for_only_where_grain_would_feed_somebody() {
     lane.tuning.mill.own = 6;
     lane.wait(3.0);
     assert!(lane.town.hungry > 0 && lane.town.far_off == 0, "{} {}", lane.town.hungry, lane.town.far_off);
+    // Once it is told that it is a village, and somebody works.
+    lane.place(Building::Market, vec2(130.0, 450.0));
+    lane.wait(3.0);
+    lane.town.news = 0;
     assert!(lane.told().contains("lay out a field"), "{}", lane.told());
 }
 
@@ -515,6 +519,7 @@ fn a_comfort_tells_only_of_those_who_come() {
 #[test]
 fn who_leaves_keeps_to_the_right() {
     let mut world = crate::people::town(2, 60.0);
+    world.tuning.leaving = true;
     let wells: Vec<u32> = world.town.houses.iter().filter(|house| house.kind == Kind::Well).map(|house| house.id).collect();
     let mut events = Vec::new();
     for id in wells {

@@ -11,7 +11,7 @@ use crate::roads::RoadSize;
 use crate::view::{KEYS, PAGE, WORDS, casing, fill};
 use crate::{CANVAS, PACES, Tuning, World};
 
-const CARD: Vec2 = vec2(57.0, 42.0);
+const CARD: Vec2 = vec2(57.0, 45.0);
 const GAP: f32 = 3.0;
 /// From the panel's rim to its cards.
 const RIM: f32 = 5.0;
@@ -289,6 +289,7 @@ pub fn draw(world: &World, d: &mut DrawList) {
         paper(card, build.tool == Some(tool), place as u32, d);
         picture(tool, picture_on(card), tuning, d);
         name(card, tool.title(), key, d);
+        price(card, tool, world, d);
         // What the town has not earned yet says when it will have.
         if let Tool::Place(building) = tool
             && families < world.town.earned_at(building, tuning)
@@ -341,7 +342,45 @@ fn paper(card: Rect, chosen: bool, id: u32, d: &mut DrawList) {
 }
 
 fn picture_on(card: Rect) -> Rect {
-    Rect::new(card.x + 5.0, card.y + 5.0, card.w - 10.0, 18.0)
+    Rect::new(card.x + 4.0, card.y + 4.0, card.w - 8.0, 18.0)
+}
+
+/// How a piece of gold is drawn, and its size as part of a line of words.
+const GOLD: Color = Color::hex(0xe2_b8_4e);
+pub const COIN: f32 = 4.0;
+
+/// A piece of gold with its middle at `at`.
+pub fn coin(at: Vec2, d: &mut DrawList) {
+    let round = |r: f32| -> Vec<Vec2> {
+        (0..12).map(|k| at + Vec2::from_angle(k as f32 / 12.0 * std::f32::consts::TAU) * r).collect()
+    };
+    d.polygon(&round(COIN), WORDS).tag("coin", 0);
+    d.polygon(&round(COIN - 0.8), GOLD).tag("coin", 0);
+    d.rect(Rect::new(at.x - 0.5, at.y - 1.8, 1.0, 3.6), WORDS).tag("coin", 0);
+}
+
+/// What a tool costs, along the foot of its card: a road by the house's length and a
+/// field by the square.
+fn price(card: Rect, tool: Tool, world: &World, d: &mut DrawList) {
+    let (town, tuning) = (&world.town, &world.tuning);
+    if !tuning.money {
+        return;
+    }
+    let (price, of) = match tool {
+        Tool::Road(size) => (tuning.road(size).gold.round() as u32, " a house"),
+        Tool::Field => (tuning.field.gold.round() as u32, " a square"),
+        Tool::Place(building) => (town.price(building, tuning), ""),
+        Tool::TakeUp => return,
+    };
+    let size = 9.5;
+    let words = if price == 0 { "free".to_string() } else { format!("{price}{of}") };
+    let ink = if town.purse.has(price) { WORDS } else { KEYS };
+    let room = if price == 0 { 0.0 } else { 2.0 * COIN + 2.0 };
+    let at = vec2(card.x + (card.w - room - words_width(&words, size)) / 2.0, card.y + 32.5);
+    if price > 0 {
+        coin(at + vec2(COIN, 5.5), d);
+    }
+    d.words(at + vec2(room, 0.0), &words, size, ink);
 }
 
 /// A road that bends, on its piece of green.
@@ -363,7 +402,7 @@ fn name(card: Rect, title: &str, key: &'static str, d: &mut DrawList) {
     // The longest is as wide as the card.
     let size = (10.0 * (card.w - 5.0) / words_width(title, 10.0)).min(10.0);
     let wide = words_width(title, size);
-    d.words(vec2(card.x + (card.w - wide) / 2.0, card.y + 26.0), title, size, WORDS);
+    d.words(vec2(card.x + (card.w - wide) / 2.0, card.y + 22.5), title, size, WORDS);
     let look = Look {
         align: Align::Left,
         color: KEYS,
@@ -375,7 +414,7 @@ fn name(card: Rect, title: &str, key: &'static str, d: &mut DrawList) {
         ..LOOK
     };
     // On the picture, where a key of any name has room.
-    d.button(vec2(card.x + 8.0, card.y + 9.0), key, &look)
+    d.button(vec2(card.x + 7.0, card.y + 8.0), key, &look)
         .tag("menu", 0);
 }
 

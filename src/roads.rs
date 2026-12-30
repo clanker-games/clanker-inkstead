@@ -49,6 +49,11 @@ pub struct Road {
     /// What it bends toward, and its middle when it is straight: see [`Curve`].
     pub bend: Vec2,
     pub to: Vec2,
+    /// When it was laid, by the town's clock, and what a piece of it cost: see `purse.rs`.
+    #[serde(default)]
+    pub laid: u32,
+    #[serde(default)]
+    pub cost: f32,
 }
 
 impl Road {
@@ -111,7 +116,13 @@ impl Road {
         }
         let to_it = |curve: Curve| if curve.to == at { curve } else { curve.reversed() };
         let one = to_it(self.curve()).joined(&to_it(other.curve()).reversed())?;
-        Some(self.along(if self.to == at { one } else { one.reversed() }))
+        // What the whole cost is what the parts did.
+        let [a, b] = [self, other].map(|road| road.line().length());
+        Some(Road {
+            laid: self.laid.min(other.laid),
+            cost: if self.cost == other.cost { self.cost } else { (self.cost * a + other.cost * b) / (a + b) },
+            ..self.along(if self.to == at { one } else { one.reversed() })
+        })
     }
 }
 
@@ -220,6 +231,8 @@ pub enum Refusal {
     /// It runs by the river, or meets another road there.
     NearWater,
     OnHill,
+    /// The town has too little gold for it.
+    Gold,
 }
 
 impl Refusal {
@@ -236,6 +249,7 @@ impl Refusal {
             Refusal::AlongWater => "Cross the river more squarely",
             Refusal::NearWater => "Keep farther from the river",
             Refusal::OnHill => "Go round the hills",
+            Refusal::Gold => "Not enough gold yet",
         }
     }
 }
@@ -263,6 +277,9 @@ pub struct Plan {
     /// Whether its round shows there: it is on no road as wide.
     pub round: [bool; 2],
     pub refusal: Option<Refusal>,
+    /// What a piece of it costs, once it is `priced`, and when it is laid.
+    pub cost: f32,
+    pub laid: u32,
 }
 
 impl Plan {
@@ -385,6 +402,8 @@ pub fn plan_along(roads: &[Road], size: RoadSize, width: f32, curve: Curve) -> P
             !roads.iter().zip(&lines).any(|(road, line)| road.width >= width && on_it(line, end))
         }),
         refusal: None,
+        cost: 0.0,
+        laid: 0,
     };
     plan.refusal = refusal(roads, &lines, &mut plan);
     plan.cuts.sort_by(|a, b| a.along.total_cmp(&b.along).then(a.road.cmp(&b.road)));
@@ -582,6 +601,8 @@ pub fn lay(roads: &mut Vec<Road>, ids: &mut Ids, plan: &Plan) -> Vec<u32> {
                 from,
                 bend,
                 to,
+                laid: plan.laid,
+                cost: plan.cost,
             });
             id
         })

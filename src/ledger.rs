@@ -7,9 +7,10 @@ use engine::prelude::*;
 use crate::build::Tool;
 use crate::fields::{Crop, Field};
 use crate::homes::Kind;
-use crate::menu::{CARD_PAPER, paper_slip, rim};
+use crate::menu::{CARD_PAPER, COIN, coin, paper_slip, rim};
 use crate::needs::{Building, Count, Need, Rank, families};
 use crate::people::Walker;
+use crate::purse::{Purse, pays};
 use crate::town::{GROWING, House, Town};
 use crate::view::{KEYS, WORDS};
 use crate::{CANVAS, Tuning, World};
@@ -80,7 +81,7 @@ fn mark(need: Need, at: Vec2, r: f32, edge: Color, d: &mut DrawList) {
     sign(need, at, r * 0.62, color(need), d);
 }
 
-/// The marks over houses: what one will empty for the lack of, always, and with a building in
+/// The marks over houses: what one must have for more to come to it, always, and with a building in
 /// hand what it gives, over those that lack it and more so over those that would get it.
 pub fn marks(world: &World, camera: &Camera3, gains: &[u32], d: &mut DrawList) {
     if !world.tuning.needs {
@@ -155,10 +156,19 @@ fn parts(town: &Town, count: &Count) -> Vec<(Need, String, bool)> {
         .collect()
 }
 
-fn panel(families: &str, parts: &[(Need, String, bool)]) -> Rect {
+/// What gold there is, and what comes in in a minute.
+fn purse(town: &Town, tuning: &Tuning) -> Option<[String; 2]> {
+    let Purse { gold, rate, .. } = town.purse;
+    tuning.money.then(|| [gold.to_string(), format!("+{}/min", rate / 100)])
+}
+
+fn panel(families: &str, purse: &Option<[String; 2]>, parts: &[(Need, String, bool)]) -> Rect {
     let wide = |words: &str| words_width(words, SIZE);
-    let of_parts: f32 = parts.iter().map(|(_, words, _)| 16.0 + wide(words) + 9.0).sum();
-    let long = 7.0 + bold_width(families, SIZE) + 4.0 + wide(LABEL) + 12.0 + of_parts;
+    let of_parts: f32 = parts.iter().map(|(_, words, _)| 16.0 + wide(words) + 7.0).sum();
+    let of_purse = purse.as_ref().map_or(0.0, |[gold, rate]| {
+        2.0 * COIN + 3.0 + bold_width(gold, SIZE) + 4.0 + wide(rate) + 12.0
+    });
+    let long = 7.0 + bold_width(families, SIZE) + 4.0 + wide(LABEL) + 12.0 + of_purse + of_parts;
     Rect::new(CORNER.x, CORNER.y, long, 17.0)
 }
 
@@ -178,7 +188,7 @@ pub fn covers(name: &str, town: &Town, tuning: &Tuning, pixel: (i32, i32)) -> bo
         return false;
     }
     let count = town.count();
-    let panel = panel(&told(name, town.rank, &count), &parts(town, &count));
+    let panel = panel(&told(name, town.rank, &count), &purse(town, tuning), &parts(town, &count));
     let advice = town.advice(tuning).map(|(words, _)| {
         let wide = words_width(&words, SIZE) + 10.0;
         Rect::new(CORNER.x, panel.y + panel.h, wide, ADVICE_FOOT - panel.y - panel.h)
@@ -194,7 +204,8 @@ pub fn draw(world: &World, d: &mut DrawList) {
     let count = world.town.count();
     let families = told(&world.name, world.town.rank, &count);
     let parts = parts(&world.town, &count);
-    let panel = panel(&families, &parts);
+    let purse = purse(&world.town, &world.tuning);
+    let panel = panel(&families, &purse, &parts);
     d.rect(panel, CARD_PAPER).tag("ledger", 0);
     rim(panel, 1.0, WORDS, d);
     let mut at = vec2(panel.x + 7.0, panel.y + 3.0);
@@ -202,11 +213,19 @@ pub fn draw(world: &World, d: &mut DrawList) {
     at.x += bold_width(&families, SIZE) + 4.0;
     d.words(at, LABEL, SIZE, WORDS);
     at.x += words_width(LABEL, SIZE) + 12.0;
+    if let Some([gold, rate]) = &purse {
+        coin(at + vec2(COIN, 6.0), d);
+        at.x += 2.0 * COIN + 3.0;
+        d.bold_words(at, gold, SIZE, WORDS);
+        at.x += bold_width(gold, SIZE) + 4.0;
+        d.words(at, rate, SIZE, WORDS);
+        at.x += words_width(rate, SIZE) + 12.0;
+    }
     for (need, words, lacks) in &parts {
         sign(*need, at + vec2(5.0, 5.5), 5.5, color(*need), d);
         at.x += 16.0;
         d.words(at, words, SIZE, if *lacks { KEYS } else { WORDS });
-        at.x += words_width(words, SIZE) + 9.0;
+        at.x += words_width(words, SIZE) + 7.0;
     }
     if let Some((words, urgent)) = world.town.advice(&world.tuning) {
         let foot = vec2(CORNER.x + words_width(&words, SIZE) / 2.0 + 5.0, ADVICE_FOOT);
@@ -282,6 +301,22 @@ pub fn will_go<'a>(gone: impl Iterator<Item = &'a House>, fields: usize) -> Opti
     Some(format!("{all} will go"))
 }
 
+/// What a thing costs, and when there will be enough for it if there is not: whether
+/// there is, too.
+pub fn costs(price: u32, world: &World) -> Option<(String, bool)> {
+    if !world.tuning.money {
+        return None;
+    }
+    let wait = world.town.purse.wait(price);
+    Some(match (price, wait) {
+        (0, _) => ("Free".to_string(), true),
+        (_, 0) => (format!("{price} gold"), true),
+        (_, 1..60) => (format!("{price} gold, in {} seconds", wait.div_ceil(5) * 5), false),
+        (_, 60..90) => (format!("{price} gold, in a minute"), false),
+        _ => (format!("{price} gold, in {} minutes", (wait + 30) / 60), false),
+    })
+}
+
 /// What is told of it.
 pub fn about(house: &House, world: &World) -> String {
     let (town, tuning) = (&world.town, &world.tuning);
@@ -317,7 +352,14 @@ pub fn about(house: &House, world: &World) -> String {
         (n, _) if house.kind.has_garden() && n > 0 => format!("{n} of {room} families, fed by their garden"),
         (0, _) => "Empty".to_string(),
         (n, 1) => format!("{n} family"),
+        // More than there is room for, since what made room for them went.
+        (n, _) if n > room => format!("{n} families"),
         (n, _) => format!("{n} of {room} families"),
+    };
+    let paid = pays(house.families, house.met, house.comforts, &tuning.gold);
+    let lived = match (paid + 50) / 100 {
+        gold if tuning.money && gold > 0 => format!("{lived}, {gold} gold a minute"),
+        _ => lived,
     };
     let next = Need::ALL.into_iter().take(3).find(|&need| !house.met.has(need));
     let grows = matches!(house.kind, Kind::Home(home) if home.floors < home.most);
@@ -329,6 +371,9 @@ pub fn about(house: &House, world: &World) -> String {
         },
         None if grows && matches!(house.kind, Kind::Home(home) if home.floors == 2) && !house.met.chapel => {
             format!("{lived}, would grow by a chapel")
+        }
+        None if grows && matches!(house.kind, Kind::Home(home) if home.floors == 2) && house.comforts == 0 => {
+            format!("{lived}, would grow in a better street")
         }
         None if grows => format!("{lived}, soon to grow"),
         None => lived,

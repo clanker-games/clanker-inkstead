@@ -4,7 +4,7 @@
 //! along the roads. What the game is to be is `docs/idea.md`.
 //!
 //! What stands is `town.rs` and its roads `roads.rs`, plain data in the state; what
-//! reaches whom `needs.rs`; the player's hand `build.rs`, and where a building would
+//! reaches whom `needs.rs`; what it costs and what comes in `purse.rs`; the player's hand `build.rs`, and where a building would
 //! stand `site.rs`; and how it is all seen `view.rs`, `road_view.rs`, `menu.rs` and
 //! `ledger.rs`, which change nothing.
 //! Its tuning is `tuning.toml`, its asset files are in `assets/`, and its tests in
@@ -25,6 +25,7 @@ pub mod menu;
 pub mod needs;
 pub mod page;
 pub mod people;
+pub mod purse;
 pub mod river;
 pub mod road_view;
 pub mod roads;
@@ -41,6 +42,7 @@ use build::Build;
 use page::{Deed, Page};
 use needs::{Building, ServiceTuning};
 use people::People;
+use purse::GoldTuning;
 use roads::{Refusal, RoadSize};
 use save::Kept;
 use homes::Kind;
@@ -60,6 +62,8 @@ pub struct RoadTuning {
     pub width: f32,
     pub gap: f32,
     pub pace: f32,
+    /// What a piece of it as long as one house costs.
+    pub gold: f32,
 }
 
 /// The fields.
@@ -69,6 +73,8 @@ pub struct FieldTuning {
     /// How many squares of one feed a family, and how far a mill can be.
     pub tiles: f32,
     pub reach: f32,
+    /// What a square costs.
+    pub gold: f32,
 }
 
 /// The numbers a person tunes while watching.
@@ -92,6 +98,10 @@ pub struct Tuning {
     pub river: bool,
     pub hills: bool,
     pub needs: bool,
+    /// Whether things cost gold.
+    pub money: bool,
+    /// Whether families leave a house that has not what the town wants.
+    pub leaving: bool,
     pub patience: f32,
     pub come_after: f32,
     pub leave_after: f32,
@@ -102,6 +112,7 @@ pub struct Tuning {
     pub village_at: u32,
     pub town_at: u32,
     pub rise_after: f32,
+    pub gold: GoldTuning,
     pub path: RoadTuning,
     pub lane: RoadTuning,
     pub street: RoadTuning,
@@ -586,6 +597,7 @@ impl Game for World {
             ..World::new(seed, tuning)
         };
         world.check_invariants()?;
+        world.town.purse.rate = world.town.rate_now(&world.tuning);
         // Its people are out already.
         world.people.fill(&world.town, &world.tuning, OUT);
         Ok(world)

@@ -134,9 +134,11 @@ fn the_roads_within_a_walk_end_where_it_does() {
     assert!((long(1e6) - 2700.0).abs() < 1.0, "{}", long(1e6));
 }
 
+/// The rule that is off until the bad things are built.
 #[test]
 fn a_hamlet_with_no_well_empties_and_a_well_brings_it_back() {
     let mut play = Play::new(1);
+    play.tuning.leaving = true;
     let first = play.families();
     assert!(first >= 6, "{first}");
     // Its families have some patience.
@@ -158,6 +160,7 @@ fn a_hamlet_with_no_well_empties_and_a_well_brings_it_back() {
 #[test]
 fn each_need_that_is_met_brings_more() {
     let mut play = Play::new(2);
+    play.tuning.leaving = true;
     play.tuning.village_at = 1000;
     play.tuning.town_at = 1000;
     play.road(RoadSize::Lane, vec2(-540.0, 0.0), vec2(-540.0, 900.0));
@@ -371,11 +374,12 @@ fn street(seed: u64) -> Play {
     play
 }
 
-/// A village without bread empties, where a hamlet would have kept one in each house.
+/// With `leaving`, a village without bread empties, where a hamlet would have kept one in each house.
 #[test]
 fn a_village_that_loses_its_mill_empties_and_a_hamlet_does_not() {
     for (village_at, stays) in [(20, false), (1000, true)] {
         let mut play = street(5);
+        play.tuning.leaving = true;
         (play.tuning.village_at, play.tuning.town_at) = (village_at, 1000);
         play.wait(150.0);
         let before = play.families();

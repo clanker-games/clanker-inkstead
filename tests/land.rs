@@ -294,7 +294,8 @@ fn a_better_street_has_room_for_more() {
     // More than the same houses had room for by themselves, and there are families in it.
     let (sum, plain) = (best.iter().map(|house| house.1).sum::<u32>(), best.iter().map(|house| house.2).sum::<u32>());
     assert!(room(&town) >= plain + 4 && sum >= plain + 4, "{best:?}");
-    // And when it is taken down again who has too little room goes, and nothing breaks.
+    // And when it is taken down again they stay, crowded, or with `leaving` go.
+    let before = town.count().families;
     let gone: Vec<u32> = (town.houses.iter())
         .filter(|house| matches!(house.kind, Kind::Garden | Kind::Cross | Kind::Inn))
         .map(|house| house.id)
@@ -302,6 +303,9 @@ fn a_better_street_has_room_for_more() {
     for id in gone {
         town.take_down(id, &mut Vec::new());
     }
+    wait(&mut town, &tuning, 60.0);
+    assert!(town.count().families >= before);
+    let tuning = Tuning { leaving: true, ..tuning };
     wait(&mut town, &tuning, 200.0);
     town.check().expect("all of it is well");
     assert!(town.houses.iter().all(|house| house.families <= house.kind.room()));

@@ -17,9 +17,9 @@ use crate::homes::Kind;
 use crate::roads::Road;
 use crate::town::{GROWING, House, Town};
 
-/// What a family needs, in the order it does: without water nobody stays, with bread
-/// two families live in a house, with work it fills and grows, and by a chapel it grows
-/// to three floors.
+/// What a family needs, in the order it does: without water nobody comes, with bread
+/// two families live in a house, with work it fills and grows, and by a chapel, in a
+/// better street, it grows to three floors.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Need {
@@ -79,7 +79,8 @@ impl Met {
         }
     }
 
-    /// The most families that stay in a house of `room` families, by what the town wants.
+    /// The most families that come to a house of `room` families, by what the town wants:
+    /// with `leaving` in the tuning, also the most that stay.
     pub fn keeps(&self, room: u32, wants: Wants) -> u32 {
         match (self.water, self.bread, self.work) {
             (false, ..) => 0,
@@ -96,7 +97,7 @@ impl Met {
 pub enum Rank {
     #[default]
     Hamlet,
-    /// No family stays without bread.
+    /// No family comes without bread.
     Village,
     /// Nor without work.
     Town,
@@ -119,7 +120,7 @@ impl Rank {
     }
 }
 
-/// What a house must have for any family to stay, beside water.
+/// What a house must have for any family to come, beside water.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Wants {
     pub bread: bool,
@@ -258,6 +259,9 @@ pub struct ServiceTuning {
     /// The families the town has for the first, and more for each after it.
     pub first: u32,
     pub every: u32,
+    /// What the first costs, and by how much of that each after it costs more.
+    pub gold: f32,
+    pub more: f32,
 }
 
 /// A place on a road: the road, by its place in the list, and how far along it.
@@ -717,8 +721,8 @@ impl Town {
         Reach::of(self, houses, &Walks::new(&self.roads, tuning), tuning)
     }
 
-    /// The one thing worth hearing now, and whether it is urgent: what drives families
-    /// out, then what holds the town back.
+    /// The one thing worth hearing now, and whether it is urgent: what a house must have
+    /// for anybody to come to it, then what else holds the town back.
     pub fn advice(&self, tuning: &Tuning) -> Option<(String, bool)> {
         let count = self.count();
         let none = |building: Building| self.placed(building) == 0;
@@ -744,31 +748,36 @@ impl Town {
             return say("Set a well by a road, and houses come");
         }
         if none(Building::Well) {
-            return warn("Families leave without water: set a well by their road".to_string());
+            return warn("Nobody else comes without water: set a well by the road".to_string());
         }
+        // Where nobody leaves, a house or two that lack something hide nothing else: they have
+        // their marks.
+        let few = if tuning.leaving { 0 } else { 2 };
         let dry = without(Need::Water);
-        if dry > 0 && !begun(Building::Well) {
-            return warn(houses(dry, "no water: set a well by their road"));
+        if dry > few && !begun(Building::Well) {
+            return warn(houses(dry, "no water: set a well by their road, or draw another road"));
         }
         let unfed = without(Need::Bread);
-        if wants.bread && unfed > 0 && !begun(Building::Mill) {
-            if self.far_off > 0 {
+        if wants.bread && unfed > few && !begun(Building::Mill) {
+            if self.far_off as usize > few {
                 return warn(houses(self.far_off as usize, "no mill in reach: build a windmill by them"));
             }
-            if self.hungry > 0 {
+            if self.hungry > 0 && tuning.leaving {
                 return warn(houses(unfed, "no bread: lay out a field for the mills"));
             }
-            return warn(houses(unfed, "no bread: build a windmill by them"));
+            if tuning.leaving {
+                return warn(houses(unfed, "no bread: build a windmill by them"));
+            }
         }
         let idle = without(Need::Work);
-        if wants.work && idle > 0 && !begun(Building::Market) {
+        if wants.work && idle > 0 && tuning.leaving && !begun(Building::Market) {
             return warn(houses(idle, "no work: build a market by them"));
         }
         if self.news > 0 {
             match self.rank {
                 Rank::Hamlet => {}
-                Rank::Village => return say("The hamlet is a village: a house with no bread will empty"),
-                Rank::Town => return say("The village is a town: a house with no work will empty"),
+                Rank::Village => return say("The hamlet is a village: nobody new comes to a house with no bread"),
+                Rank::Town => return say("The village is a town: nobody new comes to a house with no work"),
             }
         }
         if nobody(Need::Bread) {
@@ -803,14 +812,20 @@ impl Town {
         if guildhall {
             return say("The town has earned a guildhall: work, and room for more in all the houses about it");
         }
+        // What a better street brings, which hides nothing that holds the town back.
+        let cross = self.may(Building::Cross, tuning) && self.purse.has(self.price(Building::Cross, tuning));
+        let taller = homes().any(|house| house.met.chapel && house.comforts == 0 && house.wants_chapel());
+        let plain = tuning.money && self.rank > Rank::Hamlet && nobody(Need::Comfort) && none(Building::Guildhall);
         if self.full && self.barren.is_none() {
             return say(match chapel {
                 true => "No ground is free: draw another road, or place a chapel",
-                false => "No ground is free: draw another road",
+                _ if cross && taller => "No ground is free: draw another road, or set a stone cross, and houses by it grow taller",
+                _ if cross && plain => "No ground is free: draw another road, or set a stone cross, and houses by it pay more",
+                _ => "No ground is free: draw another road",
             });
         }
         if chapel {
-            return say("The town has earned a chapel: by it, houses grow to three floors");
+            return say("The town has earned a chapel: by it, houses in a better street grow to three floors");
         }
         if held(Need::Water) > 2 && !begun(Building::Well) {
             return say("The wells are full: set another, or draw another road");

@@ -3,8 +3,10 @@
 //!
 //! The player draws roads and places a few buildings, and never a house. A house comes
 //! by itself, one at a time, to a free plot beside a road that a well is in reach of,
-//! with its front to it. Its families come one by one as their needs are met, and leave
-//! when they are not (`needs.rs`): a house that is left empty falls down.
+//! with its front to it. Its families come one by one as their needs are met (`needs.rs`),
+//! and stay: no more come to a house that lacks something, and those in it pay less gold
+//! (`purse.rs`). That they leave when their needs are not met is a switch of the tuning,
+//! `leaving`, which is off until the bad things are built.
 
 use std::f32::consts::{PI, TAU};
 
@@ -17,6 +19,7 @@ use crate::hills::Hills;
 use crate::ground::{Slab, from_middle, grown};
 use crate::homes::{DEEP, DEEP_WING, FRONTS, Kind, Room, Side};
 use crate::needs::{Building, Door, Met, Need, Rank, Reach, Walks, Wants, better, families, supply};
+use crate::purse::Purse;
 use crate::roads::{self, LEAST, Plan, ROAD_REACH, Road, RoadSize, Way};
 use crate::river::{River, WATER};
 use crate::site::Site;
@@ -72,6 +75,11 @@ pub struct House {
     pub since: i32,
     /// With all it needs and room for a family more, what there is too little of for it.
     pub held: Option<Need>,
+    /// What the player paid for it, and when, by the town's clock.
+    #[serde(default)]
+    pub paid: u32,
+    #[serde(default)]
+    pub placed: u32,
 }
 
 impl House {
@@ -90,6 +98,8 @@ impl House {
             comforts: 0,
             since: 0,
             held: None,
+            paid: 0,
+            placed: 0,
         }
     }
 
@@ -123,7 +133,7 @@ impl House {
         }
     }
 
-    /// Has what is shared out to it, and tells how many families that keeps in it.
+    /// Has what is shared out to it, and tells how many families that fills it to.
     fn is_given(&mut self, met: Met, by: [u32; 5], comforts: u32, wants: Wants) -> u32 {
         let before = self.met.keeps(self.room(), wants);
         (self.met, self.by, self.comforts) = (met, by, comforts);
@@ -275,6 +285,8 @@ pub struct Town {
     pub share: u32,
     /// How far round the wind has turned the sails of a mill, in radians.
     pub wind: f32,
+    #[serde(default)]
+    pub purse: Purse,
 }
 
 /// A free plot beside a road: where its front is, the way to its road, and what room
@@ -435,6 +447,7 @@ impl Town {
             news: 0,
             share: SHARE,
             wind: 0.0,
+            purse: Purse::of(tuning.gold.begins),
         };
         let lane = &tuning.lane;
         let long = (4.0 * (258.0 + lane.gap) + 60.0).clamp(LEAST, 2.0 * ROAD_REACH - 100.0);
@@ -477,6 +490,7 @@ impl Town {
             let Town { trees, hills, .. } = &mut town;
             trees.retain(|tree| hills.off(tree.at) > 50.0);
         }
+        town.purse.rate = town.rate_now(tuning);
         town
     }
 
@@ -668,6 +682,9 @@ impl Town {
     pub fn step(&mut self, tuning: &Tuning, rng: &mut Rng, events: &mut Vec<Event>) {
         self.wind = (self.wind + 0.011) % TAU;
         self.clock = self.clock.wrapping_add(1);
+        if tuning.money {
+            self.purse.step();
+        }
         self.build_up();
         self.share = self.share.saturating_sub(1);
         if self.share == 0 {
@@ -845,6 +862,7 @@ impl Town {
         // And what the free ground wants, with a chance of its own, since the town's is not
         // to go otherwise for it.
         self.look(tuning, &mut Rng::new(u64::from(self.clock)));
+        self.purse.rate = self.rate_now(tuning);
         self.ask_for_grain(&reach, &supply.left, tuning);
         // And in full as soon as time goes on.
         self.share = 1;
@@ -936,7 +954,7 @@ impl Town {
             if house.families >= keeps {
                 house.held = None;
             }
-            if house.families > keeps {
+            if house.families > keeps && tuning.leaving {
                 // The last holds out longer for bread or work than for water.
                 let last = house.families == 1 && met.water;
                 if due(if last { tuning.hold_out } else { tuning.leave_after }) {
@@ -946,7 +964,9 @@ impl Town {
                     self.full = false;
                     events.push(Event::FamilyLeft { house: house.id });
                 }
-            } else if house.families < keeps {
+            }
+            // Whoever has come stays, though no more do.
+            if house.families < keeps {
                 if due(tuning.come_after) {
                     let more = reach.one_more(&mut supply, &mut families, k);
                     house.held = more.err().filter(|_| tuning.needs);
@@ -964,6 +984,7 @@ impl Town {
                     }
                 }
             } else if house.families == 0 {
+                // Nobody has come to it yet, and nobody will.
                 if due(tuning.fall_after) {
                     fallen.push(house.id);
                 }
@@ -971,7 +992,7 @@ impl Town {
                 && met.work
                 && let Kind::Home(home) = &mut house.kind
                 && home.floors < home.most
-                && (home.floors < 2 || met.chapel)
+                && (home.floors < 2 || met.chapel && house.comforts > 0)
                 && house.since as f32 * DT >= tuning.rise_after * (0.7 + 0.6 * chance(house.id, 60))
             {
                 home.floors += 1;
@@ -981,6 +1002,7 @@ impl Town {
                 events.push(Event::HouseRaised { id: house.id, floors: home.floors });
             }
         }
+        self.purse.rate = self.rate_now(tuning);
         self.ask_for_grain(&reach, &supply.left, tuning);
         if !fallen.is_empty() {
             self.full = false;
@@ -998,8 +1020,11 @@ impl Town {
         self.fell(&site.house.track().into_iter().collect::<Vec<_>>());
         self.houses.push(House {
             id,
+            paid: site.price.min(self.purse.gold),
+            placed: self.clock,
             ..site.house.clone()
         });
+        self.purse.pay(site.price);
         self.full = false;
         events.push(Event::Placed {
             id,
@@ -1010,9 +1035,16 @@ impl Town {
 
     /// Takes away a building the player placed.
     pub fn take_down(&mut self, id: u32, events: &mut Vec<Event>) {
-        self.houses.retain(|house| house.id != id);
+        self.clear(&[id], events);
         self.full = false;
-        events.push(Event::HouseGone { id });
+    }
+
+    /// Houses and buildings go, and of what a building cost some comes back.
+    fn clear(&mut self, gone: &[u32], events: &mut Vec<Event>) {
+        let back = self.houses.iter().filter(|house| gone.contains(&house.id)).map(|house| house.back(self.clock));
+        self.purse.gold += back.sum::<u32>();
+        self.houses.retain(|house| !gone.contains(&house.id));
+        events.extend(gone.iter().map(|&id| Event::HouseGone { id }));
     }
 
     /// Lays out a field that is not refused, and gives its id. The homes and the trees there
@@ -1021,7 +1053,14 @@ impl Town {
         self.houses.retain(|house| !patch.gone.contains(&house.id));
         events.extend(patch.gone.iter().map(|&id| Event::HouseGone { id }));
         let id = self.ids.next_id();
-        let field = Field { id, crop: self.next_crop(), ..patch.field.clone() };
+        let field = Field {
+            id,
+            crop: self.next_crop(),
+            paid: patch.price.min(self.purse.gold),
+            sown: self.clock,
+            ..patch.field.clone()
+        };
+        self.purse.pay(patch.price);
         self.fell(&[field.slab(), field.track()]);
         self.fields.push(field);
         self.changed();
@@ -1031,6 +1070,8 @@ impl Town {
 
     /// Gives up a field.
     pub fn leave(&mut self, id: u32, events: &mut Vec<Event>) {
+        let back = self.fields.iter().filter(|field| field.id == id).map(|field| field.back(self.clock));
+        self.purse.gold += back.sum::<u32>();
         self.fields.retain(|field| field.id != id);
         self.changed();
         events.push(Event::FieldGone { id });
@@ -1069,13 +1110,15 @@ impl Town {
 
     /// Lays a road that has no refusal. The houses and the trees it goes through go.
     pub fn lay(&mut self, plan: &Plan, events: &mut Vec<Event>) {
+        // Before anything comes back for what is in its way.
+        self.purse.pay(plan.price());
         let gone: Vec<u32> = self.in_the_way(plan).map(|house| house.id).collect();
-        self.houses.retain(|house| !gone.contains(&house.id));
-        events.extend(gone.into_iter().map(|id| Event::HouseGone { id }));
+        self.clear(&gone, events);
         for id in self.fields_in_the_way(plan) {
             self.leave(id, events);
         }
         self.fell(&plan.footing());
+        let plan = &Plan { laid: self.clock, ..plan.clone() };
         let pieces = roads::lay(&mut self.roads, &mut self.ids, plan).len();
         self.full = false;
         events.push(Event::RoadLaid {
@@ -1140,12 +1183,12 @@ impl Town {
 
     /// Takes up a piece of road, and with it the houses that no other road goes by.
     pub fn take_up(&mut self, id: u32, events: &mut Vec<Event>) {
+        self.purse.gold += self.roads.iter().find(|road| road.id == id).map_or(0, |road| road.back(self.clock));
         for id in self.fields_left_by(id) {
             self.leave(id, events);
         }
         let gone: Vec<u32> = self.left_by(id).iter().map(|house| house.id).collect();
-        self.houses.retain(|house| !gone.contains(&house.id));
-        events.extend(gone.into_iter().map(|id| Event::HouseGone { id }));
+        self.clear(&gone, events);
         roads::take_up(&mut self.roads, id);
         for road in self.roads.clone() {
             self.fell(&road.footing(&self.roads, 0.0));

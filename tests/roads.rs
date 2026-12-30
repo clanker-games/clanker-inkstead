@@ -14,6 +14,8 @@ pub fn flat() -> Tuning {
     let mut tuning = Tuning {
         river: false,
         hills: false,
+        // Gold is `tests/gold.rs`.
+        money: false,
         ..Tuning::default()
     };
     // Mills that need no field, but where one is what is tried.

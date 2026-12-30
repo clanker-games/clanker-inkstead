@@ -47,6 +47,11 @@ pub struct Field {
     /// shared out.
     #[serde(default)]
     pub to: Option<u32>,
+    /// What it cost, and when it was laid out, by the town's clock.
+    #[serde(default)]
+    pub paid: u32,
+    #[serde(default)]
+    pub sown: u32,
 }
 
 impl Field {
@@ -85,6 +90,8 @@ pub struct Patch {
     /// The homes that would go.
     pub gone: Vec<u32>,
     pub unfit: Option<Unfit>,
+    /// What it costs, once it is `priced`.
+    pub price: u32,
 }
 
 impl Town {
@@ -100,9 +107,12 @@ impl Town {
                 gate: from,
                 crop: Crop::Wheat,
                 to: None,
+                paid: 0,
+                sown: 0,
             },
             gone: Vec::new(),
             unfit: Some(Unfit::NoRoad),
+            price: 0,
         };
         let ways = roads::ways(&self.roads);
         let nearest = (ways.iter())
