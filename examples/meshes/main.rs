@@ -7,6 +7,7 @@
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 mod barn;
+mod bridge;
 mod chapel;
 mod cottage;
 mod extras;
@@ -192,6 +193,18 @@ fn ground() -> String {
         path.line(&[[x, y, 0.0], [x + 3.5, y - 1.5, 0.0]], "v 2.2 fine");
     }
     write("marks_path", &path, &mut text);
+    // Three waves on the river, along x.
+    let mut river = Sheet::default();
+    for (x, y, l) in [(-34.0, -9.0, 40.0), (2.0, 2.0, 34.0), (-22.0, 13.0, 28.0)] {
+        let wave: Vec<V> = (0..=6)
+            .map(|k| {
+                let t = f64::from(k) / 6.0;
+                [x + l * t, y + 2.6 * (t * TAU).sin(), 0.0]
+            })
+            .collect();
+        river.line(&wave, "B 1.3 fine");
+    }
+    write("marks_river", &river, &mut text);
     let mut lane = Sheet::default();
     for (k, y) in [-24.0, 21.0, -29.0, 27.0].into_iter().enumerate() {
         let x = -54.0 + 27.0 * k as f64 + rng.range(-5.0, 5.0);
@@ -338,6 +351,10 @@ fn main() {
         "Trees: clumps of leaves, near and far, and a trunk.",
         &trees(),
     );
+    let mut sides = String::new();
+    write("parapet", &bridge::parapet(), &mut sides);
+    write("rail", &bridge::rail(), &mut sides);
+    save("bridge.mesh", "What stands at the sides of a bridge.", &sides);
     save(
         "ground.mesh",
         "The green, the parts of roads and some grass.",

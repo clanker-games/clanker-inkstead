@@ -213,6 +213,12 @@ pub enum Refusal {
     Crossing,
     /// It bends by less than it is wide.
     Tight,
+    /// It ends in the river, or too near it.
+    InWater,
+    /// It crosses the river at a slant.
+    AlongWater,
+    /// It runs by the river, or meets another road there.
+    NearWater,
 }
 
 impl Refusal {
@@ -225,6 +231,9 @@ impl Refusal {
             Refusal::Close => "Too close to another road",
             Refusal::Crossing => "End it on the crossing",
             Refusal::Tight => "Too tight a bend",
+            Refusal::InWater => "Keep its ends away from the river",
+            Refusal::AlongWater => "Cross the river more squarely",
+            Refusal::NearWater => "Keep farther from the river",
         }
     }
 }

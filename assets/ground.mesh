@@ -483,6 +483,51 @@ ink g h v 2.2 fine
 ink i j v 2.2 fine
 ink k l v 2.2 fine
 
+solid marks_river
+corner none_a -34 -9 -0.1
+corner none_b -34 -9.1 0
+corner a -34 -9 0
+corner b -27.3 -6.7 0
+corner c -20.7 -6.7 0
+corner d -14 -9 0
+corner e -7.3 -11.3 0
+corner f -0.7 -11.3 0
+corner g 6 -9 0
+corner h 2 2 0
+corner i 7.7 4.3 0
+corner j 13.3 4.3 0
+corner k 19 2 0
+corner l 24.7 -0.3 0
+corner m 30.3 -0.3 0
+corner n 36 2 0
+corner o -22 13 0
+corner p -17.3 15.3 0
+corner q -12.7 15.3 0
+corner r -8 13 0
+corner s -3.3 10.7 0
+corner t 1.3 10.7 0
+corner u 6 13 0
+triangle a none_a none_b I
+ink none
+ink a b B 1.3 fine
+ink b c B 1.3 fine
+ink c d B 1.3 fine
+ink d e B 1.3 fine
+ink e f B 1.3 fine
+ink f g B 1.3 fine
+ink h i B 1.3 fine
+ink i j B 1.3 fine
+ink j k B 1.3 fine
+ink k l B 1.3 fine
+ink l m B 1.3 fine
+ink m n B 1.3 fine
+ink o p B 1.3 fine
+ink p q B 1.3 fine
+ink q r B 1.3 fine
+ink r s B 1.3 fine
+ink s t B 1.3 fine
+ink t u B 1.3 fine
+
 solid marks_lane
 corner none_a -55.1 -24 -0.1
 corner none_b -55.1 -24.1 0

@@ -1,0 +1,199 @@
+# What stands at the sides of a bridge.
+# Written by `cargo run -q --example meshes`.
+
+solid parapet
+corner a -36 -5 0
+corner b 36 -5 0
+corner c 36 -5 26
+corner d -36 -5 26
+corner e 36 5 0
+corner f 36 5 26
+corner g -36 5 0
+corner h -36 5 26
+corner i -36.4 -8 26
+corner j 36.4 -8 26
+corner k 36.4 -8 32
+corner l -36.4 -8 32
+corner m 36.4 8 26
+corner n 36.4 8 32
+corner o -36.4 8 26
+corner p -36.4 8 32
+corner q 2 -8.2 26.5
+corner r 2 -8.2 31.5
+corner s 2 7.5 32.3
+corner t 25 5.5 0
+corner u 23.8 5.5 5.3
+corner v 20.2 5.5 10
+corner w 14.7 5.5 13.8
+corner x 7.7 5.5 16.2
+corner y 0 5.5 17
+corner z -7.7 5.5 16.2
+corner ba -14.7 5.5 13.8
+corner bb -20.2 5.5 10
+corner bc -23.8 5.5 5.3
+corner bd -25 5.5 0
+corner be -34 5.6 10
+corner bf -24 5.6 10.6
+corner bg -25 5.6 20
+corner bh -15 5.6 20.6
+corner bi 9 5.6 21.5
+corner bj 19 5.6 22.1
+corner bk 25 5.6 13
+corner bl 35 5.6 13.6
+corner bm -31 -5.6 9
+corner bn -17 -5.6 9.5
+corner bo -11 -5.6 17
+corner bp 3 -5.6 17.5
+corner bq 10 -5.6 8
+corner br 24 -5.6 8.5
+corner bs 20 -5.6 18
+corner bt 34 -5.6 18.5
+triangle a b c s nudge 0 -2
+triangle a c d s nudge 0 -2
+triangle b e f s nudge 0 -2
+triangle b f c s nudge 0 -2
+triangle e g h s nudge 0 -2
+triangle e h f s nudge 0 -2
+triangle g a d s nudge 0 -2
+triangle g d h s nudge 0 -2
+ink edges I 1.1
+triangle i j k 4
+triangle i k l 4
+triangle j m n 4
+triangle j n k 4
+triangle m o p 4
+triangle m p n 4
+triangle o i l 4
+triangle o l p 4
+triangle i j m 4
+triangle i m o 4
+triangle l k n 4
+triangle l n p 4
+ink edges I 1.4
+triangle t u v B nudge 0 -14
+triangle t v w B nudge 0 -14
+triangle t w x B nudge 0 -14
+triangle t x y B nudge 0 -14
+triangle t y z B nudge 0 -14
+triangle t z ba B nudge 0 -14
+triangle t ba bb B nudge 0 -14
+triangle t bb bc B nudge 0 -14
+triangle t bc bd B nudge 0 -14
+ink edges I 1.4
+ink q r 2 1.2 fine
+ink r s 2 1.2 fine
+ink be bf 2 1.2 fine
+ink bg bh 2 1.2 fine
+ink bi bj 2 1.2 fine
+ink bk bl 2 1.2 fine
+ink bm bn 2 1.2 fine
+ink bo bp 2 1.2 fine
+ink bq br 2 1.2 fine
+ink bs bt 2 1.2 fine
+
+solid rail
+corner a -35 -3 0
+corner b -29 -3 0
+corner c -29 -3 30
+corner d -35 -3 30
+corner e -29 3 0
+corner f -29 3 30
+corner g -35 3 0
+corner h -35 3 30
+corner i 1 -3 0
+corner j 7 -3 0
+corner k 7 -3 30
+corner l 1 -3 30
+corner m 7 3 0
+corner n 7 3 30
+corner o 1 3 0
+corner p 1 3 30
+corner q -36 -4 26
+corner r 36 -4 26
+corner s 36 -4 31
+corner t -36 -4 31
+corner u 36 1 26
+corner v 36 1 31
+corner w -36 1 26
+corner x -36 1 31
+corner y -36 -1 12
+corner z 36 -1 12
+corner ba 36 -1 15
+corner bb -36 -1 15
+corner bc 36 1 12
+corner bd 36 1 15
+corner be -36 1 12
+corner bf -36 1 15
+corner bg -36 1.5 0
+corner bh 36 1.5 0
+corner bi 36 1.5 7
+corner bj -36 1.5 7
+corner bk 36 6 0
+corner bl 36 6 7
+corner bm -36 6 0
+corner bn -36 6 7
+triangle a b c w
+triangle a c d w
+triangle b e f w
+triangle b f c w
+triangle e g h w
+triangle e h f w
+triangle g a d w
+triangle g d h w
+triangle a b e w
+triangle a e g w
+triangle d c f w
+triangle d f h w
+ink edges I 1.1
+triangle i j k w
+triangle i k l w
+triangle j m n w
+triangle j n k w
+triangle m o p w
+triangle m p n w
+triangle o i l w
+triangle o l p w
+triangle i j m w
+triangle i m o w
+triangle l k n w
+triangle l n p w
+ink edges I 1.1
+triangle q r s w nudge 0 6
+triangle q s t w nudge 0 6
+triangle r u v w nudge 0 6
+triangle r v s w nudge 0 6
+triangle u w x w nudge 0 6
+triangle u x v w nudge 0 6
+triangle w q t w nudge 0 6
+triangle w t x w nudge 0 6
+triangle q r u w nudge 0 6
+triangle q u w w nudge 0 6
+triangle t s v w nudge 0 6
+triangle t v x w nudge 0 6
+ink edges I 1.1
+triangle y z ba w
+triangle y ba bb w
+triangle z bc bd w
+triangle z bd ba w
+triangle bc be bf w
+triangle bc bf bd w
+triangle be y bb w
+triangle be bb bf w
+triangle y z bc w
+triangle y bc be w
+triangle bb ba bd w
+triangle bb bd bf w
+ink edges I 0.9
+triangle bg bh bi u nudge 0 6
+triangle bg bi bj u nudge 0 6
+triangle bh bk bl u nudge 0 6
+triangle bh bl bi u nudge 0 6
+triangle bk bm bn u nudge 0 6
+triangle bk bn bl u nudge 0 6
+triangle bm bg bj u nudge 0 6
+triangle bm bj bn u nudge 0 6
+triangle bg bh bk u nudge 0 6
+triangle bg bk bm u nudge 0 6
+triangle bj bi bl u nudge 0 6
+triangle bj bl bn u nudge 0 6
+ink edges I 1.1

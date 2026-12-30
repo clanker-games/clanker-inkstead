@@ -26,7 +26,8 @@ What the owner has said the game is, and what is still open. Add to it as things
 - What the size of a road changes: a street is a third quicker to walk than a path, so what stands by one reaches farther, and a path has low, wide houses, much thatch, cottages and barns, where a street has narrow, high ones with tiles and slates, and shops.
 - Whether people are seen, and whether each is simulated or only drawn.
 - How big a town gets. It decides how shadows are done: see `AGENTS.md`.
-- How hills and rivers lie: made by chance, or drawn by hand.
+- The river, which was the agent's choice (2026-12-29, after "you can also work on land section though if you would like"): one to a town, made by chance and never drawn by the player, which asks for a bridge and takes ground, and costs nothing besides. Whether it should be worth more, a watermill or fish.
+- Hills. They change more than the river did: roads and houses are flat and stand at one height, and so do the ink, the shadows and the place under the pointer. To settle first is what they are for: ground that cannot be built on, a slower walk uphill, or only a sight.
 - Alone or together.
 - Whether the page is part of the game: borders that fill as the town grows, creatures in the margins, a page a year.
 
@@ -37,3 +38,4 @@ What the owner has said the game is, and what is still open. Add to it as things
 - 2026-12-29: roads with a bend. They cross, join and are cut like straight ones, and houses stand along them on both sides.
 - 2026-12-29: seven distinctive buildings, a guildhall, a townhouse, a chapel, a shop, a cottage, a barn and a windmill whose sails turn, and homes put together by code of about 180 shapes: three widths, one to three floors, three forms of roof in five covers, six ground floors and six upper ones, with wings, lean-tos, turrets, bays, dormers, chimneys and small things where there is room. Every part was made for its places, so what goes with what is a rule in `house_view.rs`. A house looks at its neighbors: of six throws the one least like them is built.
 - 2026-12-29: families and their needs, five buildings the player places, a count of families and a line of advice at the top of the page, marks over houses that lack something, and what a building would do told before it is placed.
+- 2026-12-29: a river that winds over the green, with a bank on either side to build on, and a bridge wherever a road crosses it: walls of stone for a lane or a high street, a rail of oak for a footpath.

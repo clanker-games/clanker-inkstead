@@ -2,6 +2,7 @@
 //! straight steps, which is what everything is measured on.
 
 use engine::prelude::*;
+use serde::{Deserialize, Serialize};
 
 use crate::ground::{Slab, crossing, nearest};
 
@@ -156,7 +157,7 @@ fn turned(a: f32, b: f32) -> f32 {
 
 /// Straight steps from place to place, two places at the least. A place on it is told
 /// by how far along it is.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Line(pub Vec<Vec2>);
 
 impl Line {

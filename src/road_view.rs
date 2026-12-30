@@ -6,12 +6,13 @@ use engine::prelude::*;
 
 use crate::build::Build;
 use crate::curve::Line;
-use crate::ground::{Slab, grown};
+use crate::ground::{Slab, from_middle, grown};
 use crate::needs::{Building, Walks};
+use crate::river::{PIECE, WATER};
 use crate::roads::{RoadSize, Way, ways};
 use crate::site::Site;
 use crate::town::{GROWING, House, Town};
-use crate::view::{KEYS, casing, chance, either, fill};
+use crate::view::{KEYS, casing, chance, either, fill, green_edge, green_rim};
 use crate::{CANVAS, Tuning, World, house_view, ledger};
 
 /// How far from the middle of its line a road strays, and how long it goes one way.
@@ -27,6 +28,13 @@ const INK_AT: f32 = 0.3;
 // So near one another that the ink of a road's far side is not hidden by its color.
 const COLOR_AT: [f32; 3] = [0.34, 0.38, 0.42];
 const MARKS_AT: f32 = 0.5;
+/// The heights of the river's ink, its shallows, its water and the waves on it: under
+/// those of roads, which go over it.
+const RIVER_AT: [f32; 4] = [0.08, 0.13, 0.18, 0.22];
+const SHALLOWS: Color = Color::hex(0xa9_c4_c4);
+const DEEP: Color = Color::hex(0x8f_b2_bb);
+/// What is as the page is once the sun is on it.
+const PAGE_LIT: Color = Color::hex(0xed_df_ba);
 const GHOST_AT: f32 = 3.0;
 
 const SOUND_ROAD: Color = Color::hex(0x3f_4a_78);
@@ -105,6 +113,72 @@ fn strip(points: &[Vec2], wide: f32, top: f32, color: Color, id: u32, d: &mut Dr
             .tag("road", id);
     }
 }
+
+/// The river, and at the sides of the roads that go over it what makes them bridges.
+pub fn draw_river(town: &Town, ink_unit: f32, d: &mut DrawList) {
+    let Some(river) = town.river.line() else { return };
+    let ink = 2.0 * INK.max(INK_PIXELS * ink_unit);
+    let bends = &river.0;
+    let roads = ways(&town.roads);
+    let widths = [WATER + ink, WATER, WATER - 44.0];
+    for ((wide, top), color) in widths.into_iter().zip(RIVER_AT).zip([casing(), SHALLOWS, DEEP]) {
+        strip(bends, wide, top, color, RIVER, d);
+    }
+    mouths(river, d);
+    let every = 118.0;
+    for k in 0..(river.length() / every) as u32 {
+        let (at, way) = river.at(every * (k as f32 + 0.5) + 30.0 * either(RIVER, 200 + k));
+        let at = at + way.perpendicular() * (either(RIVER, 400 + k) * (WATER / 2.0 - 62.0));
+        // Ink is seen through what lies close over it: none is under a bridge.
+        let under = |road: &Way| road.line.off(at) < road.width / 2.0 + 51.0;
+        if roads.iter().any(under) || from_middle(at) > green_edge(at) - 60.0 {
+            continue;
+        }
+        // They go to and fro a little with the wind.
+        let at = at + way * (9.0 * trig::sin(town.wind + chance(RIVER, k) * std::f32::consts::TAU));
+        d.solid("marks_river", at.at_height(RIVER_AT[3]))
+            .turn(way.angle())
+            .no_shadow()
+            .tag("river", k);
+    }
+    for (k, (size, joints)) in town.river.walls(&roads).into_iter().enumerate() {
+        let name = if size == RoadSize::Path { "rail" } else { "parapet" };
+        for ends in joints.windows(2) {
+            let along = ends[1] - ends[0];
+            d.solid(name, ((ends[0] + ends[1]) * 0.5).at_height(0.3))
+                .turn(along.angle())
+                .scale(along.length() / PIECE)
+                .tag("bridge", k as u32);
+        }
+    }
+}
+
+/// The page beyond the green, laid over the ends of the river, so that it stops where
+/// the green does.
+fn mouths(river: &Line, d: &mut DrawList) {
+    const OVER: f32 = 560.0;
+    let rim: Vec<Vec2> = green_rim().collect();
+    let count = rim.len();
+    let way = |k: usize| (rim[(k + 1) % count] - rim[k % count]).normalized();
+    // On past a corner where the green is no wider for it.
+    let past = |k: usize| if way(k + count - 1).perpendicular().dot(way(k)) > 0.0 { OVER / 2.0 } else { 0.0 };
+    for k in 0..count {
+        let (from, to) = (rim[k], rim[(k + 1) % count]);
+        let near = |end: Vec2| Line(vec![from, to]).off(end) < OVER;
+        if !near(river.from()) && !near(river.to()) {
+            continue;
+        }
+        let out = way(k).perpendicular() * (-OVER / 2.0);
+        let slab = Slab::between(from + out - way(k) * past(k), to + out + way(k) * past(k + 1), OVER);
+        d.block(slab.at.at_height(RIVER_AT[2] - 0.08), vec3(slab.half.x * 2.0, OVER, 0.2), PAGE_LIT)
+            .turn(slab.along.angle())
+            .no_shadow()
+            .tag("page", k as u32);
+    }
+}
+
+/// What the chances of the river's waves go by.
+const RIVER: u32 = 7;
 
 pub fn draw(town: &Town, ink_unit: f32, d: &mut DrawList) {
     let ink = INK.max(INK_PIXELS * ink_unit);

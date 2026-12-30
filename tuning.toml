@@ -11,6 +11,7 @@ shadow_steps = 1       # ramp steps a shadow darkens by
 house_every = 1.2      # seconds from one new house to the next, while there is a free plot with water in reach
 
 # Families. Each house takes from 0.7 to 1.3 of these times.
+river = true           # whether a new town has a river
 needs = true           # false: families want nothing, and houses come wherever there is a road
 patience = 60.0        # seconds the first families wait for water before they think of leaving
 come_after = 3.0       # seconds from one family to the next in a house that has what they need

@@ -18,6 +18,7 @@ pub mod house_view;
 pub mod ledger;
 pub mod menu;
 pub mod needs;
+pub mod river;
 pub mod road_view;
 pub mod roads;
 pub mod shapes;
@@ -68,6 +69,7 @@ pub struct Tuning {
     pub whole_leaves: f32,
     pub shadow_steps: i32,
     pub house_every: f32,
+    pub river: bool,
     pub needs: bool,
     pub patience: f32,
     pub come_after: f32,
@@ -194,6 +196,10 @@ impl Game for World {
         AssetFile {
             name: "barn.mesh",
             bytes: include_bytes!("../assets/barn.mesh"),
+        },
+        AssetFile {
+            name: "bridge.mesh",
+            bytes: include_bytes!("../assets/bridge.mesh"),
         },
         AssetFile {
             name: "chapel.mesh",

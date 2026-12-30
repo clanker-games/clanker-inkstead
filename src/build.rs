@@ -108,7 +108,7 @@ pub struct Draft {
 
 /// Whether a road that is refused for it straight is refused for it however it bends.
 fn ends_it(why: Refusal) -> bool {
-    matches!(why, Refusal::Short | Refusal::OffTheGreen)
+    matches!(why, Refusal::Short | Refusal::OffTheGreen | Refusal::InWater)
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -143,14 +143,18 @@ impl Build {
         let roads = &town.roads;
         let Some((end, ground)) = draft.end else {
             let mut plan = roads::plan(roads, size, width, draft.from, to);
-            if self.curved {
-                plan.refusal = plan.refusal.filter(|&why| ends_it(why));
+            if !self.curved {
+                return Some(town.over(plan));
             }
+            // What a bend may cure is not told, and does not hide what the river says.
+            plan.refusal = plan.refusal.filter(|&why| ends_it(why));
+            plan = town.over(plan);
+            plan.refusal = plan.refusal.filter(|&why| ends_it(why));
             return Some(plan);
         };
         let ends = [draft.from, end].map(|place| roads::snap(roads, place, width));
         let curve: Curve = roads::bent(roads, ends[0], ends[1], to - ground);
-        Some(roads::plan_along(roads, size, width, curve))
+        Some(town.over(roads::plan_along(roads, size, width, curve)))
     }
 
     /// Where a road would begin, when none is drawn yet.

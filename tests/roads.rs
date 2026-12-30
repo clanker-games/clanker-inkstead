@@ -9,6 +9,14 @@ use inkstead::roads::{
 use inkstead::town::{GROWING, HOUSE_REACH, Town};
 use inkstead::{Event, Tuning};
 
+/// The tuning of a green with no river, for what is not about it.
+pub fn flat() -> Tuning {
+    Tuning {
+        river: false,
+        ..Tuning::default()
+    }
+}
+
 const WIDE: f32 = 100.0;
 
 fn road(from: Vec2, to: Vec2) -> (Vec<Road>, Ids) {
@@ -147,6 +155,7 @@ fn random_towns(seeds: impl Iterator<Item = u64>) -> (u32, u32, usize) {
     let tuning = Tuning {
         house_every: 0.0,
         needs: false,
+        river: false,
         ..Tuning::default()
     };
     let (mut laid, mut bowed, mut most) = (0, 0, 0);
@@ -212,6 +221,7 @@ fn houses_come_beside_a_road_until_it_is_full() {
     let tuning = Tuning {
         house_every: 0.8,
         needs: false,
+        river: false,
         ..Tuning::default()
     };
     let mut rng = Rng::new(3);
@@ -325,7 +335,7 @@ fn roads_go_where_a_player_would_have_them() {
 /// The round end of a road is ground it covers.
 #[test]
 fn a_house_at_the_end_of_a_road_goes() {
-    let tuning = Tuning::default();
+    let tuning = flat();
     let mut town = Town::hamlet(&mut Rng::new(1), &tuning);
     let house = town.houses[3].clone();
     let foot = house.slab().half.length();
@@ -346,7 +356,8 @@ fn the_gap_is_kept_between_two_houses_of_a_row() {
         let mut tuning = Tuning {
             house_every: 0.0,
             needs: false,
-            ..Tuning::default()
+            river: false,
+        ..Tuning::default()
         };
         tuning.path.gap = gap;
         let mut rng = Rng::new(1);
@@ -375,6 +386,7 @@ fn side_roads_do_not_empty_the_other_side() {
     let tuning = Tuning {
         house_every: 0.0,
         needs: false,
+        river: false,
         ..Tuning::default()
     };
     let mut rng = Rng::new(1);
@@ -401,6 +413,7 @@ fn filled(seed: u64, roads: &[(RoadSize, Vec2, Vec2)]) -> Town {
     let tuning = Tuning {
         house_every: 0.0,
         needs: false,
+        river: false,
         ..Tuning::default()
     };
     let mut rng = Rng::new(seed);
@@ -449,7 +462,7 @@ fn the_blocks_between_side_roads_are_full() {
 /// Its round is drawn beyond a narrower road.
 #[test]
 fn a_street_that_ends_on_a_path_covers_the_ground_of_its_round() {
-    let tuning = Tuning::default();
+    let tuning = flat();
     let (mut roads, mut ids) = (Vec::new(), Ids::new());
     let path = plan(&roads, RoadSize::Path, 56.0, vec2(-500.0, 0.0), vec2(500.0, 0.0));
     lay(&mut roads, &mut ids, &path);
@@ -464,7 +477,7 @@ fn a_street_that_ends_on_a_path_covers_the_ground_of_its_round() {
 #[test]
 fn a_hamlet_has_no_tree_in_a_house() {
     for seed in 1..=100 {
-        let town = Town::hamlet(&mut Rng::new(seed), &Tuning::default());
+        let town = Town::hamlet(&mut Rng::new(seed), &flat());
         for tree in &town.trees {
             let house = town.houses.iter().find(|house| house.slab().grown(34.0).holds(tree.at));
             assert!(house.is_none(), "seed {seed}: {tree:?} is in {house:?}");

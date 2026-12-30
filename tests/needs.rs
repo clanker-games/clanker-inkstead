@@ -10,7 +10,7 @@ use inkstead::town::{GROWING, House, Town};
 use inkstead::build::Tool;
 use inkstead::{Event, Tuning};
 
-use crate::roads::check;
+use crate::roads::{check, flat};
 
 struct Play {
     town: Town,
@@ -21,7 +21,7 @@ struct Play {
 
 impl Play {
     fn new(seed: u64) -> Play {
-        let (mut rng, tuning) = (Rng::new(seed), Tuning::default());
+        let (mut rng, tuning) = (Rng::new(seed), flat());
         Play {
             town: Town::hamlet(&mut rng, &tuning),
             rng,
@@ -78,7 +78,7 @@ fn network(size: RoadSize, lines: &[(Vec2, Vec2)]) -> Vec<Road> {
 /// Two places a stone's throw from one another are as far as the road between them.
 #[test]
 fn a_walk_goes_by_the_roads_and_by_how_wide_they_are() {
-    let tuning = Tuning::default();
+    let tuning = flat();
     let bow = [
         (vec2(-600.0, 0.0), vec2(600.0, 0.0)),
         (vec2(600.0, 0.0), vec2(600.0, 400.0)),
@@ -108,7 +108,7 @@ fn a_walk_goes_by_the_roads_and_by_how_wide_they_are() {
 /// What is drawn as reached is what is reached.
 #[test]
 fn the_roads_within_a_walk_end_where_it_does() {
-    let tuning = Tuning::default();
+    let tuning = flat();
     let roads = network(
         RoadSize::Lane,
         &[(vec2(-900.0, 0.0), vec2(900.0, 0.0)), (vec2(300.0, 0.0), vec2(300.0, 900.0))],

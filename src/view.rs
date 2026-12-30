@@ -9,8 +9,10 @@ use std::f32::consts::TAU;
 use engine::prelude::*;
 
 use crate::curve::Line;
+use crate::ground::from_middle;
 use crate::house_view;
 use crate::needs::Building;
+use crate::river::WATER;
 use crate::roads::RoadSize;
 use crate::site::{Gain, Site, Unfit};
 use crate::town::Tree;
@@ -42,6 +44,23 @@ pub const fn fill(size: RoadSize) -> Color {
 
 /// How much larger than its mesh the green is drawn.
 const GREEN: f32 = 3.0;
+
+/// How far the edge of the green is from its middle, as [`from_middle`] has it, in the
+/// way of a place: as `examples/meshes` draws it.
+pub fn green_edge(place: Vec2) -> f32 {
+    let a = place.angle();
+    let wave = 0.035 * trig::sin(a * 3.0 + 0.5) + 0.02 * trig::cos(a * 7.0) + 0.012 * trig::sin(a * 17.0);
+    940.0 * 0.9 * GREEN * (1.0 + wave)
+}
+
+/// The corners of the green, the way round that turns from +x to +y.
+pub fn green_rim() -> impl Iterator<Item = Vec2> {
+    (0..44).map(|k| {
+        let way = Vec2::from_angle(k as f32 / 44.0 * TAU);
+        way * (green_edge(way) / from_middle(way))
+    })
+}
+
 
 /// The camera's angle of view from the top of the canvas to the bottom.
 const ANGLE: f32 = 0.6;
@@ -154,13 +173,15 @@ fn draw_ground(world: &World, d: &mut DrawList) {
         .scale(GREEN)
         .no_shadow()
         .tag("green", 0);
+    road_view::draw_river(&world.town, world.view.unit(&world.tuning), d);
     road_view::draw(&world.town, world.view.unit(&world.tuning), d);
     let roads: Vec<(Line, f32)> =
         (world.town.roads.iter()).map(|road| (road.line(), road.width / 2.0)).collect();
     for tree in &world.town.trees {
         let at = tree.at - vec2(70.0, 0.0);
         // No tuft grows on a road.
-        let clear = roads.iter().all(|(line, half)| line.off(at) > half + 125.0);
+        let clear = roads.iter().all(|(line, half)| line.off(at) > half + 125.0)
+            && world.town.river.off(at) > WATER / 2.0 + 90.0;
         if clear {
             d.solid("grass", at.at_height(0.0)).no_shadow().tag("grass", tree.id);
         }

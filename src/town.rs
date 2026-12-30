@@ -16,6 +16,7 @@ use crate::ground::{Slab, from_middle, grown};
 use crate::homes::{DEEP, DEEP_WING, FRONTS, Kind, Room, Side};
 use crate::needs::{Building, Met, Need, Rank, Walks, families, supply};
 use crate::roads::{self, LEAST, Plan, ROAD_REACH, Road, RoadSize, Way};
+use crate::river::{River, WATER};
 use crate::site::Site;
 use crate::view::chance;
 use crate::{Event, RoadTuning, Tuning};
@@ -178,6 +179,7 @@ pub struct Town {
     pub roads: Vec<Road>,
     pub houses: Vec<House>,
     pub trees: Vec<Tree>,
+    pub river: River,
     /// The steps to the next house.
     pub wait: u32,
     /// Whether no plot was free, with water in reach of it, when one was last looked for,
@@ -341,6 +343,7 @@ impl Town {
             roads: Vec::new(),
             houses: Vec::new(),
             trees: Vec::new(),
+            river: River::default(),
             wait: steps(tuning.house_every),
             full: false,
             barren: None,
@@ -378,7 +381,22 @@ impl Town {
                 town.plant(at, rng);
             }
         }
+        if tuning.river {
+            let lane = town.roads.iter().flat_map(|road| road.footing(&town.roads, 0.0));
+            let kept: Vec<Slab> = town.houses.iter().map(House::slab).chain(lane).collect();
+            town.river = River::new(&kept, rng);
+            let Town { trees, river, .. } = &mut town;
+            trees.retain(|tree| river.off(tree.at) > WATER / 2.0 + 75.0);
+        }
         town
+    }
+
+    /// A road that is planned, with what the river has against it.
+    pub fn over(&self, plan: Plan) -> Plan {
+        Plan {
+            refusal: plan.refusal.or_else(|| self.river.refuses(&plan, &self.roads)),
+            ..plan
+        }
     }
 
     fn plant(&mut self, at: Vec2, rng: &mut Rng) {
@@ -396,6 +414,8 @@ impl Town {
     pub fn plots(&self, tuning: &Tuning) -> Vec<Plot> {
         let grounds: Vec<Slab> = (self.roads.iter())
             .flat_map(|road| road.footing(&self.roads, VERGE - 1.5))
+            .chain(self.river.slabs(VERGE))
+            .chain(self.river.feet(&roads::ways(&self.roads), VERGE + 2.0))
             .collect();
         let mut plots = Vec::new();
         // Along the whole of a road, for a road that meets it is in no way of a house on
@@ -827,10 +847,16 @@ impl Town {
             if line.0.iter().any(|&place| from_middle(place) > ROAD_REACH + 1.0) {
                 return Err(format!("road {} is off the green", road.id));
             }
+            if [road.from, road.to].iter().any(|&end| self.river.off(end) < WATER / 2.0) {
+                return Err(format!("road {} ends in the river", road.id));
+            }
         }
         for house in &self.houses {
             if from_middle(house.at) > HOUSE_REACH || house.age > GROWING {
                 return Err(format!("house {} is off the green, or older than it can be", house.id));
+            }
+            if self.river.wets(&house.slab()) {
+                return Err(format!("house {} is in the river", house.id));
             }
             if house.families > house.kind.room() {
                 return Err(format!("house {} has {} families", house.id, house.families));

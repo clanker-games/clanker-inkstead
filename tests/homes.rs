@@ -14,6 +14,8 @@ use inkstead::roads::{RoadSize, plan_along};
 use inkstead::town::{GROWING, House, Town};
 use inkstead::{Tuning, World};
 
+use crate::roads::flat;
+
 /// Every building that is always the same, and homes for all kinds of room, each with
 /// an id.
 pub fn kinds() -> Vec<(Kind, u32)> {
@@ -121,6 +123,7 @@ fn a_town_is_mostly_homes_and_none_of_what_the_player_places() {
     let tuning = Tuning {
         house_every: 0.0,
         needs: false,
+        river: false,
         ..Tuning::default()
     };
     let mut rng = Rng::new(6);
@@ -160,7 +163,7 @@ fn every_mesh_of_a_house_is_in_one_shape_and_every_shape_is_in_some_house() {
     told.sort();
     let of_a_house = |name: &&str| {
         let file = &assets.mesh_place(name).expect("its file").file;
-        !["tree.mesh", "ground.mesh"].contains(&file.as_str())
+        !["tree.mesh", "ground.mesh", "bridge.mesh"].contains(&file.as_str())
     };
     let mut there: Vec<String> =
         assets.meshes().map(|mesh| mesh.name()).filter(of_a_house).map(str::to_string).collect();
@@ -179,7 +182,7 @@ fn every_mesh_of_a_house_is_in_one_shape_and_every_shape_is_in_some_house() {
 /// The meshes a house is drawn with, each with its scale and whether it has stones and a
 /// shadow.
 fn drawn(kind: Kind, id: u32, age: u32) -> Vec<(&'static str, f32, bool, bool)> {
-    let mut town = World::new(1, Tuning::default()).town;
+    let mut town = World::new(1, flat()).town;
     town.houses = vec![House { age, ..House::new(id, kind, Vec2::ZERO) }];
     let mut list = DrawList::new();
     inkstead::house_view::draw(&town, &mut list);
@@ -221,7 +224,7 @@ fn a_house_is_drawn_with_all_its_meshes_and_grows_to_its_size() {
 /// A turret stands by the other road, and a lean-to away from it.
 #[test]
 fn a_home_at_a_corner_has_its_turret_by_the_other_road() {
-    let tuning = Tuning { house_every: 0.0, needs: false, ..Tuning::default() };
+    let tuning = Tuning { house_every: 0.0, needs: false, ..flat() };
     let mut corners = 0;
     for seed in 1..=3 {
         let mut rng = Rng::new(seed);

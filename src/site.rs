@@ -26,6 +26,8 @@ pub enum Unfit {
     NoRoad,
     OffTheGreen,
     OnARoad,
+    InWater,
+    ByBridge,
     Taken,
     /// The town has too few families for one more.
     NotEarned,
@@ -38,6 +40,8 @@ impl Unfit {
             Unfit::NoRoad => "Set it beside a road",
             Unfit::OffTheGreen => "Too near the edge",
             Unfit::OnARoad => "No room between the roads",
+            Unfit::InWater => "It would stand in the river",
+            Unfit::ByBridge => "The wall of the bridge is in the way",
             Unfit::Taken => "Another building is there",
             Unfit::NotEarned => "The town is too small for one more",
         }
@@ -81,7 +85,8 @@ impl Town {
             gone: Vec::new(),
             unfit: Some(Unfit::NoRoad),
         };
-        let nearest = (roads::ways(&self.roads).into_iter())
+        let ways = roads::ways(&self.roads);
+        let nearest = (ways.iter())
             .map(|road| (road.line.off(place) - road.width / 2.0, road))
             .min_by(|a, b| a.0.total_cmp(&b.0));
         let Some((_, road)) = nearest.filter(|(far, _)| *far < NEAR) else {
@@ -112,6 +117,10 @@ impl Town {
             Some(Unfit::NotEarned)
         } else if slab.corners().iter().any(|&at| from_middle(at) > HOUSE_REACH) {
             Some(Unfit::OffTheGreen)
+        } else if self.river.wets(&slab) {
+            Some(Unfit::InWater)
+        } else if self.river.feet(&ways, VERGE - 2.0).iter().any(|foot| foot.grown(20.0).holds(site.house.door()) || foot.near(&slab) && foot.overlaps(&slab)) {
+            Some(Unfit::ByBridge)
         } else if on_a_road(&slab) {
             Some(Unfit::OnARoad)
         } else if hit().any(|house| Building::of(house.kind).is_some()) {

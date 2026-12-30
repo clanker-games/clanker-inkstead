@@ -20,6 +20,7 @@ v0.3, dated today, and commits nothing. -->
 - Earn a chapel at 40 families and a guildhall at 100, and place them yourself.
 - Curved roads: switch them on, draw a road, then move the mouse to bend it and click.
 - Remove a road, and the houses that stood on it go too.
+- A river winds over the green, another in each town. A road drawn across it gets a bridge, and what you place on one bank serves the other over it.
 
 ## Interface
 - A build menu at the foot of the page, by mouse or the keys 1 to 9 and C.

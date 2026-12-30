@@ -7,5 +7,6 @@ mod curves;
 mod dependencies;
 mod homes;
 mod needs;
+mod river;
 mod roads;
 mod world;

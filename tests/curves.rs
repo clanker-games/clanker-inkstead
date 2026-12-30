@@ -9,6 +9,8 @@ use inkstead::{Event, Tuning};
 
 use crate::roads::check;
 
+use crate::roads::flat;
+
 const WIDE: f32 = 100.0;
 
 fn bow(from: Vec2, bend: Vec2, to: Vec2) -> Curve {
@@ -211,6 +213,7 @@ fn houses_stand_along_a_bend() {
     let tuning = Tuning {
         house_every: 0.0,
         needs: false,
+        river: false,
         ..Tuning::default()
     };
     for bend in [500.0, 1100.0, -900.0] {
@@ -243,7 +246,7 @@ fn houses_stand_along_a_bend() {
 
 #[test]
 fn the_town_says_what_it_lays_along_a_bend_once() {
-    let tuning = Tuning::default();
+    let tuning = flat();
     let mut town = Town::hamlet(&mut Rng::new(1), &tuning);
     let mut events = Vec::new();
     let curve = bow(vec2(-600.0, 1200.0), vec2(0.0, 1700.0), vec2(600.0, 1200.0));

@@ -8,11 +8,13 @@ use inkstead::roads::{Refusal, RoadSize};
 use inkstead::homes::Kind;
 use inkstead::site::Unfit;
 use inkstead::town::{GROWING, House};
-use inkstead::{CANVAS, Event, Tuning, World, ledger, menu};
+use inkstead::{CANVAS, Event, World, ledger, menu};
+
+use crate::roads::flat;
 
 fn play(script: &str) -> (World, Vec<Event>) {
     let script = Script::parse_for::<World>(script).unwrap_or_else(|error| panic!("{script}: {error:?}"));
-    let run = Run::<World>::new(1, Tuning::default(), script);
+    let run = Run::<World>::new(1, flat(), script);
     let mut runner = run.runner();
     runner.run_to(run.end());
     let events = runner.events().iter().map(|event| event.event.clone()).collect();
@@ -325,7 +327,7 @@ fn the_page_marks_the_houses_that_lack_water() {
 /// What is pointed at is what is seen there, not the ground behind it.
 #[test]
 fn a_roof_is_the_building_it_is_on() {
-    let mut world = World::new(1, Tuning::default());
+    let mut world = World::new(1, flat());
     world.town.houses.clear();
     let house = |id, kind: Kind, at| House { age: GROWING, ..House::new(id, kind, at) };
     world.town.houses.push(house(900, Kind::Guildhall, vec2(0.0, 300.0)));
@@ -348,7 +350,7 @@ fn a_roof_is_the_building_it_is_on() {
 /// A tall building under the pointer keeps the road behind it.
 #[test]
 fn a_click_on_a_building_removes_it_and_not_the_road_behind() {
-    let mut world = World::new(1, Tuning::default());
+    let mut world = World::new(1, flat());
     let hall = House { age: GROWING, ..House::new(900, Kind::Guildhall, vec2(0.0, 250.0)) };
     world.town.houses = vec![hall];
     let camera = world.view.camera(&world.tuning);
