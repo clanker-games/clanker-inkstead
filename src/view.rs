@@ -238,7 +238,7 @@ pub fn draw(world: &World, d: &mut DrawList) {
     field_view::draw(&world.town, d);
     house_view::draw(&world.town, d);
     life::draw(&world.town, d);
-    people::draw(&world.people, &world.town, d);
+    people::draw(&world.people, &world.town, far, d);
     draw_trees(world, &camera, d);
     road_view::draw_hand(world, &world.build, &world.tuning, d);
     d.end_scene();

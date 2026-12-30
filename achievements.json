@@ -1,0 +1,13 @@
+{
+  "achievements": 1,
+  "game": "inkstead",
+  "list": [
+    { "name": "village", "title": "A Village", "text": "Have 30 families" },
+    { "name": "harvest", "title": "The Harvest", "text": "Sow a hundred squares of field" },
+    { "name": "bridge", "title": "The Bridge", "text": "Lay a road over the river" },
+    { "name": "chapel", "title": "The Chapel", "text": "Build a chapel" },
+    { "name": "town", "title": "A Town", "text": "Have 80 families" },
+    { "name": "guildhall", "title": "The Guildhall", "text": "Build a guildhall" },
+    { "name": "border", "title": "The Whole Page", "text": "Have the border painted all round" }
+  ]
+}

@@ -22,6 +22,8 @@ const EACH: f32 = 0.9;
 /// How fast they go, in units a second, and how long a step is.
 const PACE: f32 = 64.0;
 const STRIDE: f32 = 25.0;
+/// From nearer than so far their feet are seen, and their shadows.
+const FEET_SEEN: f32 = 2600.0;
 /// How far they go to see one another, and the farthest anyone goes.
 const VISIT: f32 = 1300.0;
 const FARTHEST: f32 = 9000.0;
@@ -495,7 +497,10 @@ impl People {
 /// The shoes under a robe, from its middle.
 const SHOE: f32 = 5.0;
 
-pub fn draw(people: &People, town: &Town, d: &mut DrawList) {
+/// Who is out, from `far` off: from too far to see a foot nobody has shoes, and nobody casts
+/// a shadow, which is most of what they cost.
+pub fn draw(people: &People, town: &Town, far: f32, d: &mut DrawList) {
+    let near = far < FEET_SEEN;
     let mut all: BTreeMap<&'static str, Vec<(Vec3, Turn3, f32, u32)>> = BTreeMap::new();
     let mut put = |name: &'static str, at: Vec3, turn: Turn3, scale: f32, id: u32| {
         all.entry(name).or_default().push((at, turn, scale, id));
@@ -529,7 +534,7 @@ pub fn draw(people: &People, town: &Town, d: &mut DrawList) {
         if let Some(name) = walker.carries() {
             put(name, body, sways, 1.0, walker.id);
         }
-        for side in [-1.0, 1.0] {
+        for side in [-1.0, 1.0].into_iter().filter(|_| near) {
             let ahead = sin * side * step;
             let up = (cos * side).max(0.0) * 3.5 * size;
             let foot = at.at_height(0.6 + up) + faces.apply(vec3(ahead, side * SHOE * size, 0.0));
@@ -540,7 +545,7 @@ pub fn draw(people: &People, town: &Town, d: &mut DrawList) {
         let small = name == "shoe";
         for (at, turn, scale, id) in places {
             let solid = d.solid(name, at).orient(turn).scale(scale);
-            let solid = if small { solid.no_shadow() } else { solid };
+            let solid = if small || !near { solid.no_shadow() } else { solid };
             solid.tag("person", id);
         }
     }
