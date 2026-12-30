@@ -92,7 +92,7 @@ fn a_field_is_as_large_as_it_is_drawn_and_stands_by_its_road() {
     assert_eq!(town.patch(vec2(900.0, 1300.0), None).unfit, Some(Unfit::NoRoad));
 }
 
-/// The grain of a field goes to the nearest mill that has room for it, and what that has
+/// The grain of a field goes to the first mill built that has room for it, and what that has
 /// no room for to the next.
 #[test]
 fn a_mill_grinds_the_grain_of_the_fields_in_its_reach() {
@@ -100,7 +100,8 @@ fn a_mill_grinds_the_grain_of_the_fields_in_its_reach() {
     let (mut town, _) = town(&tuning);
     place(&mut town, Building::Mill, vec2(-130.0, 300.0), &tuning);
     wait(&mut town, &tuning, 5.0);
-    assert_eq!((bread(&town, &tuning), town.hungry), (20, 50));
+    // Nobody lacks bread, so it asks for no grain.
+    assert_eq!((bread(&town, &tuning), town.hungry), (20, 0));
     // 8 by 6 squares, at 1.6 a family.
     let patch = town.patch(vec2(110.0, 900.0), Some(vec2(410.0, 1380.0)));
     assert_eq!(patch.field.grain(&tuning), 30);
@@ -254,11 +255,11 @@ fn hills_are_clear_of_the_hamlet_and_of_the_river_and_roads_go_round_them() {
     assert!(quarries > 8, "{quarries}");
 }
 
-/// By one kind of comfort there is room for a family more, by three for two, and by two of
+/// By one kind of comfort there is room for a family more, by two for two, and by two of
 /// one kind no more than by one.
 #[test]
 fn a_better_street_has_room_for_more() {
-    assert_eq!([0, 1, 2, 3, 5].map(better), [0, 1, 1, 2, 2]);
+    assert_eq!([0, 1, 2, 3, 5].map(better), [0, 1, 2, 2, 3]);
     let mut tuning = flat();
     tuning.well.serves = 200;
     for numbers in [&mut tuning.cross, &mut tuning.garden, &mut tuning.inn] {

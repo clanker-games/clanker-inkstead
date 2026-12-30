@@ -86,12 +86,18 @@ fn middle((x, y): (i32, i32)) -> Vec2 {
     vec2(x as f32 + 0.5, y as f32 + 0.5)
 }
 
+/// From the first of a row to the last.
+fn across(first: Rect, last: Rect) -> Rect {
+    Rect::new(first.x, first.y, last.x + last.w - first.x, first.h)
+}
+
 /// Whether a pixel of the canvas is on the menu and not on the ground.
 pub fn covers(pixel: (i32, i32)) -> bool {
     panel().contains(middle(pixel))
         || pixel.1 >= FOOT as i32
-        || tab_at(pixel).is_some()
-        || pace_at(pixel).is_some()
+        // With what is between two leaves, and between two paces.
+        || across(ear(Tab::ALL[0]), ear(Tab::ALL[Tab::ALL.len() - 1])).contains(middle(pixel))
+        || across(pace_card(0), pace_card(PACES.len() - 1)).contains(middle(pixel))
 }
 
 /// The tool whose card a pixel is on, with `tab` open.
@@ -382,15 +388,21 @@ pub fn slip(at: Vec2, words: &str, ink: Color, d: &mut DrawList) {
 /// menu would be under the slip.
 pub fn slip_foot(at: Vec2) -> Vec2 {
     let foot = at.y + 26.0;
-    let over = panel().y - TAB.y - 2.0;
-    vec2(at.x, if foot > over { (at.y - 8.0).min(over) } else { foot })
+    let over = over();
+    // Over the quill, which goes up from the pointer.
+    vec2(at.x, if foot > over { (at.y - 25.0).min(over) } else { foot })
+}
+
+/// The lowest foot of a slip that is clear of the menu and its leaves.
+pub fn over() -> f32 {
+    panel().y - TAB.y - 2.0
 }
 
 /// One that is told by `tag` in the draw list.
 pub fn paper_slip(tag: &'static str, at: Vec2, words: &str, ink: Color, d: &mut DrawList) {
     let size = 11.0;
     let (wide, high) = (words_width(words, size) + 10.0, 15.0);
-    let x = (at.x - wide / 2.0).clamp(2.0, CANVAS.0 as f32 - wide - 2.0);
+    let x = (at.x - wide / 2.0).min(CANVAS.0 as f32 - wide - 2.0).max(2.0);
     let y = (at.y - high).clamp(2.0, FOOT - high);
     let rect = Rect::new(x, y, wide, high);
     d.rect(rect, CARD_PAPER).tag(tag, 0);
@@ -415,7 +427,14 @@ pub fn hints(world: &World) -> Vec<(&'static str, &'static str)> {
         }
         (Some(Tool::Road(_)), Some(_)) => vec![("let go", "end it"), ("right click", "stop")],
         (Some(Tool::TakeUp), _) => vec![("click", "remove a road, a building or a field"), ("right click", "put away")],
-        (Some(Tool::Place(_)), _) => vec![("click", "build it beside a road"), ("right click", "put away")],
+        (Some(Tool::Place(building)), _) => {
+            let by = match building {
+                Building::Watermill | Building::Fishery => "build it at the river",
+                Building::Quarry => "build it at the foot of a hill",
+                _ => "build it beside a road",
+            };
+            vec![("click", by), ("right click", "put away")]
+        }
         (Some(Tool::Field), _) if build.corner.is_some() => vec![("let go", "sow it"), ("right click", "stop")],
         (Some(Tool::Field), _) => vec![("drag", "lay out a field by a road"), ("right click", "put away")],
         (None, _) => vec![("arrows", "move")],

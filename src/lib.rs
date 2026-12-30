@@ -484,19 +484,30 @@ impl Game for World {
         // What removes looks past the homes, which it does not take.
         let taking = self.build.tool == Some(build::Tool::TakeUp);
         let over = hover.and_then(|to| self.town.seen(eye, to, taking));
+        // A road that waits for its bend has the whole of the canvas, and is laid by the
+        // click that is over the paces too.
+        let bending = self.build.draft.as_ref().is_some_and(|draft| draft.end.is_some());
         let on = (self.name.as_str(), &mut self.town, tuning);
         self.build.step(input, &self.prev, (hover, over), on, events);
         let times = PACES[self.pace_now()];
         if times == 0 {
-            // What is built while time stands is seen, though nobody comes to it.
+            // What is built while time stands is seen and told of, though nobody comes to it.
             self.town.build_up();
+            if self.town.share == 0 || events.len() > before {
+                self.town.renew(&self.tuning);
+            }
             self.people.mend_for(&self.town, &events[before..]);
         }
         let mut told = before;
+        let news = self.town.news;
         for _ in 0..times {
             self.town.step(&self.tuning, &mut self.rng, events);
             self.people.step(&self.town, &self.tuning, &events[told..]);
             told = events.len();
+        }
+        // It is read as slowly however fast time goes.
+        if times > 1 && self.town.news < news {
+            self.town.news += (news - self.town.news) * (times - 1) / times;
         }
         self.page.step(&self.town, events);
         self.beat = self.beat.wrapping_add(1);
@@ -519,8 +530,6 @@ impl Game for World {
         if pressed.held(FASTER) {
             self.set_pace(self.pace_now() % (PACES.len() - 1) + 1);
         }
-        // A road that waits for its bend has the whole of the canvas.
-        let bending = self.build.draft.as_ref().is_some_and(|draft| draft.end.is_some());
         if pressed.mouse_left
             && !bending
             && let Some(pace) = input.pointer.and_then(menu::pace_at)

@@ -235,7 +235,33 @@ pub fn field(world: &World) -> Option<&Field> {
     world.town.field_at(at)
 }
 
-/// That houses, buildings and fields will go, each building by its name.
+/// So many of a thing: `a well`, `2 smithies`.
+fn many(name: &str, count: usize) -> String {
+    let of_many = |name: &str| match name.strip_suffix('y') {
+        Some(name) => format!("{name}ies"),
+        None if name.ends_with('s') => format!("{name}es"),
+        None => format!("{name}s"),
+    };
+    match (name, count) {
+        ("inn" | "orchard", 1) => format!("an {name}"),
+        (_, 1) => format!("a {name}"),
+        _ => format!("{count} {}", of_many(name)),
+    }
+}
+
+fn named(building: Building) -> String {
+    Tool::Place(building).title().to_lowercase()
+}
+
+/// `a garden`.
+pub fn one(building: Building) -> String {
+    many(&named(building), 1)
+}
+
+/// How many kinds of building are named of those that will go, and the rest counted.
+const NAMED: usize = 3;
+
+/// That houses, buildings and fields will go, the first few buildings by their names.
 pub fn will_go<'a>(gone: impl Iterator<Item = &'a House>, fields: usize) -> Option<String> {
     let mut counts = [0; Building::ALL.len()];
     let mut homes = 0;
@@ -245,18 +271,15 @@ pub fn will_go<'a>(gone: impl Iterator<Item = &'a House>, fields: usize) -> Opti
             None => homes += 1,
         }
     }
-    let names = Building::ALL.iter().map(|&building| Tool::Place(building).title().to_lowercase());
-    let words: Vec<String> = (names.zip(counts))
-        .chain([("house".to_string(), homes), ("field".to_string(), fields)])
-        .filter(|&(_, count)| count > 0)
-        .map(|(name, count)| match (name.as_str(), count) {
-            ("fishery", 2..) => format!("{count} fisheries"),
-            ("stone cross", 2..) => format!("{count} stone crosses"),
-            ("inn" | "orchard", 1) => format!("an {name}"),
-            (_, 1) => format!("a {name}"),
-            _ => format!("{count} {name}s"),
-        })
-        .collect();
+    let mut kinds: Vec<(String, usize)> =
+        Building::ALL.iter().map(|&building| named(building)).zip(counts).filter(|&(_, count)| count > 0).collect();
+    if kinds.len() > NAMED + 1 {
+        let rest = kinds.drain(NAMED..).map(|(_, count)| count).sum();
+        kinds.push(("other building".to_string(), rest));
+    }
+    kinds.extend([("house".to_string(), homes), ("field".to_string(), fields)]);
+    let words: Vec<String> =
+        kinds.iter().filter(|&&(_, count)| count > 0).map(|(name, count)| many(name, *count)).collect();
     let (last, others) = words.split_last()?;
     let all = if others.is_empty() { last.clone() } else { format!("{} and {last}", others.join(", ")) };
     Some(format!("{all} will go"))
@@ -279,6 +302,9 @@ pub fn about(house: &House, world: &World) -> String {
         let (serves, left) = place.map_or((0, 0), |k| (reach.serves[k], left[k]));
         let what = if building == Building::Fishery { "fish" } else { building.gives().name() };
         let words = format!("{title}: {what} for {} of {serves} families", serves - left.min(serves));
+        if building == Building::Guildhall {
+            return format!("{words}, and room for more in the houses in reach");
+        }
         let most = town.mill_most(house, tuning);
         return if building.is_mill() && serves < most && house.age == GROWING {
             format!("{words}, and with more fields for {most}")

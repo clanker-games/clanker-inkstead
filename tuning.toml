@@ -54,13 +54,13 @@ every = 0
 [mill]
 serves = 70
 own = 20               # families it feeds with no field but its own; more by the fields in reach
-reach = 1900.0
+reach = 2400.0
 first = 0
 every = 0
 
 [market]
 serves = 50
-reach = 1400.0
+reach = 2000.0
 first = 0
 every = 0
 
@@ -90,10 +90,10 @@ first = 10
 every = 15
 
 [smithy]
-serves = 25
-reach = 1000.0
+serves = 60
+reach = 2000.0
 first = 20
-every = 20
+every = 60
 
 [quarry]
 serves = 60
@@ -101,8 +101,8 @@ reach = 1900.0
 first = 30
 every = 60
 
-# What makes a street a better one: a house by one has room for a family more, and by
-# three kinds for two.
+# What makes a street a better one: a house by one has room for a family more, by two
+# kinds for two and by four for three. The guildhall is a kind too.
 [cross]
 serves = 0
 reach = 420.0

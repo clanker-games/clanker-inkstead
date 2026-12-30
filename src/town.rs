@@ -16,7 +16,7 @@ use crate::fields::{Field, Patch};
 use crate::hills::Hills;
 use crate::ground::{Slab, from_middle, grown};
 use crate::homes::{DEEP, DEEP_WING, FRONTS, Kind, Room, Side};
-use crate::needs::{Building, Met, Need, Rank, Walks, better, families, supply};
+use crate::needs::{Building, Door, Met, Need, Rank, Reach, Walks, Wants, better, families, supply};
 use crate::roads::{self, LEAST, Plan, ROAD_REACH, Road, RoadSize, Way};
 use crate::river::{River, WATER};
 use crate::site::Site;
@@ -123,6 +123,18 @@ impl House {
         }
     }
 
+    /// Has what is shared out to it, and tells how many families that keeps in it.
+    fn is_given(&mut self, met: Met, by: [u32; 5], comforts: u32, wants: Wants) -> u32 {
+        let before = self.met.keeps(self.room(), wants);
+        (self.met, self.by, self.comforts) = (met, by, comforts);
+        let keeps = met.keeps(self.room(), wants);
+        // A change for the better or the worse takes its time from when it comes.
+        if keeps != before {
+            self.since = 0;
+        }
+        keeps
+    }
+
     /// How many times as long as another it takes to do a thing, so that a street does
     /// not do it all at once.
     fn pace(&self) -> f32 {
@@ -223,8 +235,12 @@ pub struct Town {
     pub river: River,
     pub hills: Hills,
     pub fields: Vec<Field>,
-    /// The families the mills could feed with more grain than the fields bring them.
+    /// The families the mills could feed with more grain than the fields bring them, of
+    /// those mills that somebody in reach lacks bread by.
     pub hungry: u32,
+    /// The houses without bread that no mill is in reach of.
+    #[serde(default)]
+    pub far_off: u32,
     /// The steps since it was founded.
     pub clock: u32,
     /// The steps to the next house.
@@ -394,6 +410,7 @@ impl Town {
             hills: Hills::default(),
             fields: Vec::new(),
             hungry: 0,
+            far_off: 0,
             clock: 0,
             wait: steps(tuning.house_every),
             full: false,
@@ -711,14 +728,7 @@ impl Town {
         let left = supply(self, tuning).left;
         let wants = self.rank.wants();
         for need in Need::ALL.into_iter().filter(|&need| wants.has(need)) {
-            let by: Vec<_> = (self.houses.iter().zip(&left))
-                .filter(|(_, left)| **left > 0)
-                .filter_map(|(house, _)| {
-                    let building = Building::of(house.kind).filter(|building| building.gives() == need)?;
-                    let (door, reach) = (walks.door(house)?, tuning.building(building).reach);
-                    Some((door, walks.far(door, reach), reach))
-                })
-                .collect();
+            let by = with_some_left(&self.houses, need, &left, &walks, tuning);
             plots.retain(|plot| {
                 walks.door(&plot.house()).is_some_and(|to| {
                     by.iter().any(|(door, far, reach)| walks.between(*door, far, to) <= *reach)
@@ -747,8 +757,69 @@ impl Town {
         let met = is.met[houses.len() - 1];
         match Need::ALL.into_iter().find(|&need| wants.has(need) && !met.has(need)) {
             Some(need) => Err(need),
-            None if reach.as_good(&is, &was, &families(&houses)) => Ok(()),
-            None => Err(Need::Water),
+            None => reach.taken(&is, &was, &families(&houses)).map_or(Ok(()), Err),
+        }
+    }
+
+    /// What each house has and lacks as the town now is, with nobody coming or going: for
+    /// what is built and taken down while time stands.
+    pub fn renew(&mut self, tuning: &Tuning) {
+        if !tuning.needs {
+            return;
+        }
+        let families = families(&self.houses);
+        let wants = self.rank.wants();
+        let reach = self.reach(&self.houses, tuning);
+        let supply = reach.deal(&families);
+        let ids: Vec<u32> = self.houses.iter().map(|house| house.id).collect();
+        for (k, house) in self.houses.iter_mut().enumerate().filter(|(_, house)| house.kind.room() > 0) {
+            let by = supply.by[k].map(|by| by.map_or(0, |by| ids[by]));
+            let keeps = house.is_given(supply.met[k], by, reach.comforts[k], wants);
+            if house.held.is_some() {
+                let none_more = house.families >= keeps;
+                house.held = house.held.filter(|_| !none_more);
+                house.held = house.held.and_then(|_| reach.one_more(&mut supply.clone(), &mut families.clone(), k).err());
+            }
+        }
+        self.ask_for_grain(&reach, tuning);
+        // And in full as soon as time goes on.
+        self.share = 1;
+    }
+
+    /// Of which mills there is somebody in reach who lacks bread, so that more grain
+    /// would feed them, and how many houses no mill is near.
+    fn ask_for_grain(&mut self, reach: &Reach, tuning: &Tuning) {
+        let lacks = |house: &House| house.age == GROWING && (!house.met.bread || house.held == Some(Need::Bread));
+        let mut asked = vec![false; self.houses.len()];
+        let mut near = vec![false; self.houses.len()];
+        for (house, mill) in reach.pairs(Need::Bread) {
+            near[house] = true;
+            asked[mill] |= lacks(&self.houses[house]);
+        }
+        let stands = |house: &House| house.kind.room() > 0 && house.age == GROWING;
+        self.far_off = (self.houses.iter().zip(&near))
+            .filter(|(house, near)| stands(house) && !house.met.bread && !**near)
+            .count() as u32;
+        let ground = self.barren == Some(Need::Bread);
+        let walks = ground.then(|| Walks::new(&self.roads, tuning));
+        self.hungry = 0;
+        for (k, mill) in self.houses.iter().enumerate() {
+            let Some(building) = Building::of(mill.kind).filter(|building| building.is_mill()) else { continue };
+            let more = self.mill_most(mill, tuning).saturating_sub(reach.serves[k]);
+            if mill.age < GROWING || more == 0 {
+                continue;
+            }
+            let wanted = || {
+                let walks = walks.as_ref()?;
+                let (door, reach) = (walks.door(mill)?, tuning.building(building).reach);
+                let far = walks.far(door, reach);
+                let house = |&(at, facing): &(Vec2, f32)| House { facing, ..House::new(0, Kind::Tiled, at) };
+                let doors = self.wanting.iter().filter_map(|place| walks.door(&house(place)));
+                Some(doors.into_iter().any(|to| walks.between(door, &far, to) <= reach))
+            };
+            if asked[k] || wanted() == Some(true) {
+                self.hungry += more;
+            }
         }
     }
 
@@ -779,26 +850,16 @@ impl Town {
             chapel: true,
             comfort: true,
         };
-        self.hungry = (self.houses.iter().zip(&reach.serves))
-            .filter(|(house, _)| house.age == GROWING && Building::of(house.kind).is_some_and(Building::is_mill))
-            .map(|(house, &serves)| self.mill_most(house, tuning) - serves)
-            .sum();
         let mut fallen = Vec::new();
         let ids: Vec<u32> = self.houses.iter().map(|house| house.id).collect();
         for (k, house) in self.houses.iter_mut().enumerate() {
             if house.kind.room() == 0 {
                 continue;
             }
-            let (room, before) = (reach.rooms[k], house.room());
-            house.comforts = reach.comforts[k];
+            let room = reach.rooms[k];
             let met = if tuning.needs { supply.met[k] } else { all };
-            let keeps = met.keeps(room, wants);
-            // A change for the better or the worse takes its time from when it comes.
-            if keeps != house.met.keeps(before, wants) {
-                house.since = 0;
-            }
-            house.met = met;
-            house.by = supply.by[k].map(|by| by.map_or(0, |by| ids[by]));
+            let by = supply.by[k].map(|by| by.map_or(0, |by| ids[by]));
+            let keeps = house.is_given(met, by, reach.comforts[k], wants);
             if house.age < GROWING {
                 continue;
             }
@@ -853,6 +914,7 @@ impl Town {
                 events.push(Event::HouseRaised { id: house.id, floors: home.floors });
             }
         }
+        self.ask_for_grain(&reach, tuning);
         if !fallen.is_empty() {
             self.full = false;
             self.houses.retain(|house| !fallen.contains(&house.id));
@@ -1044,4 +1106,17 @@ pub fn steps(seconds: f32) -> u32 {
 /// An angle between −π and π.
 pub fn trimmed(angle: f32) -> f32 {
     angle - TAU * (angle / TAU).round()
+}
+
+/// The buildings that have some `left` of a need: the door, the way from it to
+/// everywhere and how far of it they walk.
+pub fn with_some_left(houses: &[House], need: Need, left: &[u32], walks: &Walks, tuning: &Tuning) -> Vec<(Door, Vec<f32>, f32)> {
+    (houses.iter().zip(left))
+        .filter(|(_, left)| **left > 0)
+        .filter_map(|(house, _)| {
+            let building = Building::of(house.kind).filter(|building| building.gives() == need)?;
+            let (door, reach) = (walks.door(house)?, tuning.building(building).reach);
+            Some((door, walks.far(door, reach), reach))
+        })
+        .collect()
 }

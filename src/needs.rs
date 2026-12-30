@@ -12,7 +12,6 @@ use serde::{Deserialize, Serialize};
 use crate::Tuning;
 use crate::curve::Line;
 use crate::fields::ways_to_mills;
-use crate::site::Site;
 use crate::ground::grown;
 use crate::homes::Kind;
 use crate::roads::Road;
@@ -29,7 +28,7 @@ pub enum Need {
     Work,
     Chapel,
     /// A place that makes the street a better one to live in: by one there is room for a
-    /// family more in a house, and by three kinds for two.
+    /// family more in a house, by two kinds for two and by four for three.
     Comfort,
 }
 
@@ -235,11 +234,16 @@ impl Building {
     pub fn is_mill(self) -> bool {
         matches!(self, Building::Mill | Building::Watermill)
     }
+
+    /// Whether a street is a better one by it. The guildhall is, over the work it gives.
+    pub fn is_comfort(self) -> bool {
+        self.gives() == Need::Comfort || self == Building::Guildhall
+    }
 }
 
 /// How many families more a house has room for by the kinds of comfort in its reach.
 pub fn better(comforts: u32) -> u32 {
-    u32::from(comforts > 0) + u32::from(comforts > 2)
+    u32::from(comforts > 0) + u32::from(comforts > 1) + u32::from(comforts > 3)
 }
 
 /// The numbers of a building that the player places.
@@ -521,7 +525,7 @@ impl Reach {
                     let cost = walks.between(door, &far, to);
                     if cost <= reach {
                         pairs[building.gives() as usize].push((cost.to_bits(), other, k));
-                        if building.gives() == Need::Comfort {
+                        if building.is_comfort() {
                             kinds[other] |= 1 << building as u32;
                         }
                     }
@@ -537,7 +541,7 @@ impl Reach {
         let mut serves: Vec<u32> = (0..houses.len())
             .map(|k| service(k).map_or(0, |building| tuning.building(building).serves))
             .collect();
-        // What each mill has room for, and then what the fields bring it, the nearest first.
+        // What each mill has room for, and then what the fields bring it, the first built first.
         for (k, ..) in &mills {
             let house = &houses[*k];
             let most = town.mill_most(house, tuning);
@@ -545,7 +549,7 @@ impl Reach {
             serves[*k] = own.min(most);
         }
         let mut grain: Vec<u32> = town.fields.iter().map(|field| field.grain(tuning)).collect();
-        for (_, field, mill) in ways_to_mills(&town.fields, walks, &mills, tuning.field.reach) {
+        for (field, mill) in ways_to_mills(&town.fields, walks, &mills, tuning.field.reach) {
             let more = grain[field].min(town.mill_most(&houses[mill], tuning) - serves[mill]);
             serves[mill] += more;
             grain[field] -= more;
@@ -564,6 +568,12 @@ impl Reach {
             fed: houses.iter().map(|house| house.kind.has_garden()).collect(),
             wants: town.rank.wants(),
         }
+    }
+
+    /// The buildings that give a need to those in their reach, and the houses they could
+    /// give it to.
+    pub fn pairs(&self, need: Need) -> impl Iterator<Item = (usize, usize)> + '_ {
+        self.pairs[need as usize].iter().map(|&(_, house, by)| (house, by))
     }
 
     /// How much a house of so many families takes. An empty one keeps what the first
@@ -602,9 +612,15 @@ impl Reach {
     /// Whether every family of the `families` can stay by `is` that could by `was`, and
     /// every empty house be lived in.
     pub fn as_good(&self, is: &Supply, was: &Supply, families: &[u32]) -> bool {
-        (0..families.len().min(was.met.len())).all(|k| {
+        self.taken(is, was, families).is_none()
+    }
+
+    /// What somebody has by `was` and not by `is`, and has to leave for.
+    pub fn taken(&self, is: &Supply, was: &Supply, families: &[u32]) -> Option<Need> {
+        (0..families.len().min(was.met.len())).find_map(|k| {
             let keeps = |supply: &Supply| supply.met[k].keeps(self.rooms[k], self.wants);
-            keeps(is) >= keeps(was).min(families[k].max(1))
+            let worse = keeps(is) < keeps(was).min(families[k].max(1));
+            worse.then(|| Need::ALL.into_iter().find(|&need| was.met[k].has(need) && !is.met[k].has(need)))?
         })
     }
 
@@ -672,13 +688,6 @@ impl Town {
         }
     }
 
-    /// The families a mill in hand would feed.
-    pub fn brings(&self, site: &Site, tuning: &Tuning) -> u32 {
-        let mut houses = self.houses.clone();
-        houses.push(House { age: GROWING, ..site.house.clone() });
-        self.reach(&houses, tuning).serves.last().copied().unwrap_or(0)
-    }
-
     pub fn placed(&self, building: Building) -> usize {
         self.houses.iter().filter(|house| house.kind == building.kind()).count()
     }
@@ -732,14 +741,17 @@ impl Town {
         }
         let unfed = without(Need::Bread);
         if wants.bread && unfed > 0 && !begun(Building::Mill) {
+            if self.far_off > 0 {
+                return warn(houses(self.far_off as usize, "no mill in reach: build a windmill by them"));
+            }
             if self.hungry > 0 {
                 return warn(houses(unfed, "no bread: lay out a field for the mills"));
             }
-            return warn(houses(unfed, "no bread, and will empty"));
+            return warn(houses(unfed, "no bread: build a windmill by them"));
         }
         let idle = without(Need::Work);
         if wants.work && idle > 0 && !begun(Building::Market) {
-            return warn(houses(idle, "no work, and will empty"));
+            return warn(houses(idle, "no work: build a market by them"));
         }
         if self.news > 0 {
             match self.rank {
@@ -767,35 +779,37 @@ impl Town {
             let short = without(need) + held(need);
             if short > 2 && !begun(building) {
                 if need == Need::Bread && self.hungry > 0 {
-                    return say(&format!("{short} houses want more bread: lay out a field for the mills"));
+                    return say(&format!("{short} houses want more bread: lay out a field, or build another windmill"));
                 }
                 if need == Need::Work && none(Building::Guildhall) && self.may(Building::Guildhall, tuning) {
                     return say(&format!("{short} houses want more work: the town has earned a guildhall"));
                 }
-                return say(&format!("{short} houses want more {}: {}", need.name(), one(building)));
+                return say(&format!("{short} houses want more {}: {}, or draw another road", need.name(), one(building)));
             }
         }
-        let chapel = none(Building::Chapel) && self.may(Building::Chapel, tuning);
+        let chapel = none(Building::Chapel) && self.may(Building::Chapel, tuning) && homes().any(|house| house.wants_chapel());
         let guildhall = none(Building::Guildhall) && self.may(Building::Guildhall, tuning);
+        if guildhall {
+            return say("The town has earned a guildhall: work, and room for more in all the houses about it");
+        }
         if self.full && self.barren.is_none() {
-            return say(match (chapel, guildhall) {
-                (true, _) => "No ground is free: draw another road, or place a chapel",
-                (_, true) => "No ground is free: draw another road, or place a guildhall",
-                _ => "No ground is free: draw another road",
+            return say(match chapel {
+                true => "No ground is free: draw another road, or place a chapel",
+                false => "No ground is free: draw another road",
             });
         }
         if chapel {
             return say("The town has earned a chapel: by it, houses grow to three floors");
         }
         if held(Need::Water) > 2 && !begun(Building::Well) {
-            return say("The wells are full: another brings more families");
+            return say("The wells are full: set another, or draw another road");
         }
         match self.barren {
             _ if !self.full => None,
             Some(Need::Water) => say("Free ground wants a well with water to spare"),
-            Some(Need::Bread) if self.hungry > 0 => say("Free ground wants bread to spare: lay out a field for the mills"),
-            Some(Need::Bread) => say(&format!("Free ground wants bread to spare: {}", one(Building::Mill))),
-            Some(_) => say(&format!("Free ground wants work to spare: {}", one(Building::Market))),
+            Some(Need::Bread) if self.hungry > 0 => say("Free ground wants bread to spare: lay out a field, or build another windmill"),
+            Some(Need::Bread) => say(&format!("Free ground wants bread to spare: {}, or draw another road", one(Building::Mill))),
+            Some(_) => say(&format!("Free ground wants work to spare: {}, or draw another road", one(Building::Market))),
             None => None,
         }
     }

@@ -289,28 +289,51 @@ fn site_words(site: &Site, gain: &Gain, world: &World) -> (String, Color) {
     if let Some(why) = site.unfit {
         return (why.words().to_string(), KEYS);
     }
-    let words = match (building, gain.count) {
-        (_, 0) if gain.opens > 0 || building == Building::Well && world.town.placed(building) == 0 => "New houses can come here".to_string(),
-        (Building::Chapel, 0) => "No house in reach would grow by it".to_string(),
-        (Building::Chapel, 1) => "A house can grow taller by it".to_string(),
-        (Building::Chapel, _) => format!("{} houses can grow taller by it", gain.count),
-        _ if building.gives() == Need::Comfort => match gain.count {
-            0 if gain.houses.is_empty() => "No house is in its reach".to_string(),
-            0 => "Three kinds of these by a house make it room for more".to_string(),
-            1 => "Room for a family more in the houses by it".to_string(),
-            _ => format!("Room for {} families more in the houses by it", gain.count),
-        },
-        (Building::Mill | Building::Watermill, _) if world.town.brings(site, &world.tuning) == 0 => {
-            "It grinds the grain of fields, and none is in its reach".to_string()
+    let of = building.gives().name();
+    let better = |house: &crate::town::House| gain.houses.contains(&house.id) && house.comforts == 2;
+    // What it does, or, second, why it would do nothing.
+    let (words, does) = match (building, gain.count) {
+        (Building::Mill | Building::Watermill, _) if gain.brings == 0 => {
+            ("It grinds the grain of fields, and none in its reach is to spare".to_string(), false)
         }
-        (_, 0) => "No families in reach need it yet".to_string(),
-        (_, 1) => format!("{} for a family more", capital(building.gives().name())),
-        _ => format!("{} for {} families more", capital(building.gives().name()), gain.count),
+        (_, 0) if gain.opens > 0 || building == Building::Well && world.town.placed(building) == 0 => {
+            ("New houses can come here".to_string(), true)
+        }
+        (_, 0) if gain.room > 0 => {
+            ("Room for more in the houses by it, once they have bread and work".to_string(), true)
+        }
+        (Building::Chapel, 0) => ("No house in reach would grow by it".to_string(), false),
+        (Building::Chapel, 1) => ("A house can grow taller by it".to_string(), true),
+        (Building::Chapel, many) => (format!("{many} houses can grow taller by it"), true),
+        (Building::Guildhall, 1..) => (format!("Work and room for {} more", families(gain.count)), true),
+        _ if building.gives() == Need::Comfort => match gain.count {
+            0 if gain.near == 0 => ("No house is in its reach".to_string(), false),
+            0 if gain.houses.is_empty() => {
+                (format!("The houses in its reach have {} already", ledger::one(building)), false)
+            }
+            0 if world.town.houses.iter().any(better) => {
+                ("Two kinds of these are by the houses, and a fourth brings more".to_string(), false)
+            }
+            0 => ("The houses by it have all the room they can have".to_string(), false),
+            many => (format!("Room for {} more in the houses by it", families(many)), true),
+        },
+        (_, 0) => match gain.wants_too {
+            Some(too) => (format!("Free ground gets {of} by it, and wants {} too", too.name()), true),
+            None => ("No families in reach need it yet".to_string(), false),
+        },
+        (_, many) => (format!("{} for {} more", capital(of), families(many)), true),
     };
     let gone = world.town.houses.iter().filter(|house| site.gone.contains(&house.id));
     match ledger::will_go(gone, 0) {
-        Some(goes) => (format!("{words}, but {goes}"), KEYS),
+        Some(goes) => (format!("{words}, {} {goes}", if does { "but" } else { "and" }), KEYS),
         None => (words, WORDS),
+    }
+}
+
+fn families(count: u32) -> String {
+    match count {
+        1 => "a family".to_string(),
+        _ => format!("{count} families"),
     }
 }
 
@@ -320,14 +343,14 @@ fn patch_words(patch: &Patch, world: &World) -> (String, Color) {
         return (why.words().to_string(), KEYS);
     }
     let grain = patch.field.grain(&world.tuning);
-    let words = if world.town.has_mill_by(patch.field.gate, &world.tuning) {
-        format!("Grain for {grain} families")
+    let (words, and) = if world.town.has_mill_by(patch.field.gate, &world.tuning) {
+        (format!("Grain for {grain} families"), "but")
     } else {
-        format!("Grain for {grain} families, but no mill is near it")
+        (format!("Grain for {grain} families, but no mill is near it"), "and")
     };
     let gone = world.town.houses.iter().filter(|house| patch.gone.contains(&house.id));
     match ledger::will_go(gone, 0) {
-        Some(goes) => (format!("{words}, but {goes}"), KEYS),
+        Some(goes) => (format!("{words}, {and} {goes}"), KEYS),
         None => (words, WORDS),
     }
 }
@@ -360,7 +383,7 @@ fn draw_word(world: &World, camera: &Camera3, d: &mut DrawList) {
             _ => {}
         }
     } else if let Some((why, _)) = build.refused {
-        menu::slip(vec2(CANVAS.0 as f32 / 2.0, 282.0), why.words(), KEYS, d);
+        menu::slip(vec2(CANVAS.0 as f32 / 2.0, menu::over()), why.words(), KEYS, d);
     } else if let (Some(id), Some(at)) = (build.doomed(town), build.hover)
         && let Some(goes) = ledger::will_go(town.left_by(id).into_iter(), town.fields_left_by(id).len())
         && let Some(at) = by(at)

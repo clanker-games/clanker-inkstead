@@ -317,7 +317,7 @@ fn a_town_that_is_played_well_earns_its_great_buildings() {
                 let site = play.town.site(next, at, &play.tuning);
                 if site.unfit.is_none() {
                     let gain = play.town.gain(&site, &play.tuning);
-                    let gain = i64::from(gain.count) + 2 * gain.opens as i64;
+                    let gain = i64::from(gain.count) + 2 * gain.opens as i64 + i64::from(gain.wants_too.is_some());
                     let worth = gain * 2 - 4 * site.gone.len() as i64;
                     if worth > best.0 {
                         best = (worth, Some(site));
@@ -407,7 +407,7 @@ fn a_village_that_loses_its_mill_empties_and_a_hamlet_does_not() {
 #[test]
 fn a_full_mill_does_not_hold_back_those_another_can_feed() {
     let mut play = street(3);
-    play.tuning.mill.serves = 14;
+    (play.tuning.mill.serves, play.tuning.mill.reach) = (14, 1900.0);
     play.wait(200.0);
     let one = play.town.count();
     let held = play.town.houses.iter().filter(|house| house.held == Some(Need::Bread)).count();

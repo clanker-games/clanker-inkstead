@@ -109,16 +109,23 @@ impl Town {
         let along = road.line.at(at_road).1;
         let aside = along.perpendicular();
         let out = if (from - on).dot(aside) < 0.0 { aside * -1.0 } else { aside };
-        // By the road, or as far from it as the hand is.
-        let back = if far < BESIDE { VERGE + 2.0 } else { far };
+        // By the road, or as far from it as the nearer end of what is drawn.
+        let by_road = |near: f32| if near < BESIDE { VERGE + 2.0 } else { near };
+        let mut back = by_road(far);
         let tiles = |far: f32| ((far / TILE).round().max(0.0) as u32).clamp(LEAST, MOST);
         let (wide, deep, middle) = match to {
             Some(to) => {
                 let drawn = to - from;
                 let wide = tiles(drawn.dot(along).abs());
                 let side = if drawn.dot(along) < 0.0 { -1.0 } else { 1.0 };
-                // To where the hand is, from the side by the road.
-                let deep = tiles((to - on).dot(out) - road.width / 2.0 - back);
+                // From the end by the road to the other, whichever the hand is at.
+                let hand = (to - on).dot(out) - road.width / 2.0;
+                back = by_road(far.min(hand));
+                let deep = tiles(far.max(hand) - back);
+                if hand < far && hand >= BESIDE {
+                    // What is over of a square is by the hand, and not where it was begun.
+                    back = (far - deep as f32 * TILE).max(VERGE + 2.0);
+                }
                 (wide, deep, side * wide as f32 * TILE / 2.0)
             }
             None => (PLAIN.0, PLAIN.1, 0.0),
@@ -204,18 +211,19 @@ pub fn short(track: &Slab) -> Slab {
 }
 
 /// The mills, by their places among the houses, that each field's grain could go to: the
-/// way as bits, the field and the mill.
-pub fn ways_to_mills(fields: &[Field], walks: &Walks, mills: &[(usize, Vec<f32>, Door)], reach: f32) -> Vec<(u32, usize, usize)> {
+/// field and the mill. The mill that was built first takes its grain first, so that a
+/// new one takes nobody's bread, and the nearest field's first.
+pub fn ways_to_mills(fields: &[Field], walks: &Walks, mills: &[(usize, Vec<f32>, Door)], reach: f32) -> Vec<(usize, usize)> {
     let mut ways = Vec::new();
     for (k, field) in fields.iter().enumerate() {
         let Some(gate) = walks.gate(field.gate) else { continue };
         for (mill, far, door) in mills {
             let cost = walks.between(*door, far, gate);
             if cost <= reach {
-                ways.push((cost.to_bits(), k, *mill));
+                ways.push((*mill, cost.to_bits(), k));
             }
         }
     }
     ways.sort_unstable();
-    ways
+    ways.into_iter().map(|(mill, _, field)| (field, mill)).collect()
 }
