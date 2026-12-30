@@ -4,11 +4,13 @@
 //! that a town is the same without them.
 
 use std::collections::BTreeMap;
+use std::f32::consts::{PI, TAU};
 
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::needs::{Building, Door, Need, Walks};
+use crate::field_view;
 use crate::fields::{Crop, Field};
 use crate::roads::Road;
 use crate::town::{GROWING, House, Town};
@@ -59,6 +61,8 @@ pub struct Walker {
     pub errand: Errand,
     /// Whether it is fish that one goes for, and not bread.
     pub fish: bool,
+    /// Whether it is from wheat that is cut that one comes, and with a sheaf of it.
+    pub sheaf: bool,
     /// Where one walks, on the right-hand side of the road, and how long that is.
     pub way: Vec<Vec2>,
     pub long: f32,
@@ -67,6 +71,23 @@ pub struct Walker {
     pub back: bool,
     /// The steps one still stays where one went.
     pub stays: u32,
+    /// The middle of the roads one goes by and the half of their widths, what share of
+    /// that one keeps to the right, and how many places there are before them.
+    road: Vec<(Vec2, f32)>,
+    share: f32,
+    /// The way one looked before one turned about to go home.
+    faced: f32,
+}
+
+/// The steps in which one turns about.
+const TURNS: u32 = 18;
+/// How near one comes to whoever is before one, and how far to the side that is another way.
+const BEHIND: f32 = 27.0;
+const ASIDE: f32 = 15.0;
+
+/// How far it is from one angle to another, the short way round.
+fn between(from: f32, to: f32) -> f32 {
+    (to - from + PI).rem_euclid(TAU) - PI
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -120,9 +141,15 @@ impl Walker {
 
     /// Where one is, and the way one looks.
     pub fn at(&self) -> (Vec2, f32) {
-        // Over a corner one turns, and not at it.
-        let (from, to) = (self.place(self.gone - 9.0), self.place((self.gone + 9.0).min(self.long)));
-        (self.place(self.gone), (to - from).angle())
+        // Over a corner one turns, and not at it, and a horse with its cart more widely.
+        let (before, after) = if self.errand == Errand::Cart { (70.0, 20.0) } else { (9.0, 9.0) };
+        let (from, to) = (self.place(self.gone - before), self.place((self.gone + after).min(self.long)));
+        let ahead = (to - from).angle();
+        if self.back && self.stays > 0 {
+            let share = 1.0 - self.stays as f32 / TURNS as f32;
+            return (self.place(self.gone), self.faced + between(self.faced, ahead) * share);
+        }
+        (self.place(self.gone), ahead)
     }
 
     /// Whether one is where nobody sees it: in a house.
@@ -132,12 +159,21 @@ impl Walker {
             && town.houses.iter().find(|house| house.id == self.to).is_none_or(|house| !stands_before(house))
     }
 
+    /// Goes home by the same roads, on their other side: from where one went to at once,
+    /// and from halfway there along the side one is on.
     fn turn_back(&mut self) {
+        self.faced = self.at().1;
         self.back = true;
-        self.stays = 0;
         self.gone = self.long - self.gone;
-        // On the other side of the road: by the houses' own ways it is as good.
         self.way.reverse();
+        let many = aside(&self.road, self.share).len();
+        if self.gone < 1.0 && many > 0 {
+            self.road.reverse();
+            // Only the doorstep one comes home to is after the roads.
+            let end = self.way.len() - 1;
+            self.way.splice(end - many..end, aside(&self.road, self.share));
+            (self.long, self.gone) = (length(&self.way), 0.0);
+        }
     }
 
     pub fn look(&self) -> &'static str {
@@ -147,7 +183,7 @@ impl Walker {
             Errand::Need(Need::Bread) => of(&["woman_0", "woman_2", "woman_3", "man_2", "child_1", "child_0"]),
             Errand::Need(Need::Work) => of(&["man_0", "man_1", "man_2", "man_3", "woman_1", "merchant"]),
             Errand::Need(Need::Chapel) => of(&["monk", "woman_1", "man_3", "monk", "woman_0"]),
-            Errand::Cart => "horse",
+            Errand::Cart => "horse_body",
             Errand::Farm => of(&["farmer_0", "farmer_1", "farmer_0", "woman_1"]),
             Errand::Visit | Errand::Need(Need::Comfort) => of(&[
                 "man_0", "man_1", "man_2", "man_3", "woman_0", "woman_1", "woman_2", "woman_3", "child_0", "child_1",
@@ -165,8 +201,8 @@ impl Walker {
             (Errand::Need(Need::Bread), true) if self.fish => Some("fish"),
             (Errand::Need(Need::Bread), true) => Some("basket"),
             (Errand::Need(Need::Work), _) if !self.look().starts_with("merchant") => Some("tools"),
-            (Errand::Farm, false) => Some("staff"),
-            (Errand::Farm, true) => Some("sheaf"),
+            (Errand::Farm, true) if self.sheaf => Some("sheaf"),
+            (Errand::Farm, _) => Some("staff"),
             (Errand::Arrive | Errand::Leave, _) => Some("sack"),
             _ => None,
         }
@@ -253,19 +289,23 @@ impl People {
     /// One step, after the town's own, whose events are `news`.
     pub fn step(&mut self, town: &Town, tuning: &Tuning, news: &[Event]) {
         self.mend_for(town, news);
+        let held_up = self.held_up();
         for walker in &mut self.out {
             if walker.stays > 0 {
                 walker.stays -= 1;
-                if walker.stays == 0 && walker.errand == Errand::Cart {
+                if walker.errand == Errand::Cart {
                     // Unloaded, and that is the end of it.
-                    walker.back = true;
-                } else if walker.stays == 0 {
+                    walker.back = walker.stays == 0;
+                } else if walker.stays == TURNS {
+                    let field = town.fields.iter().find(|field| field.id == walker.to);
+                    walker.sheaf = field.is_some_and(|field| field_view::is_cut(field, town.clock));
                     walker.turn_back();
-                    walker.gone = 0.0;
                 }
                 continue;
             }
-            walker.gone += PACE * (0.84 + 0.32 * chance(walker.id, 72)) * DT;
+            let close = held_up.binary_search(&walker.id).is_ok();
+            let pace = if close { 0.45 } else { 1.0 };
+            walker.gone += PACE * (0.84 + 0.32 * chance(walker.id, 72)) * pace * DT;
             if walker.gone >= walker.long && !walker.back {
                 walker.gone = walker.long;
                 walker.stays = match walker.errand {
@@ -296,6 +336,30 @@ impl People {
         if self.out.len() < want {
             self.sets_out(town, tuning);
         }
+    }
+
+    /// Who has another right before them that goes the same way, and slows down for them:
+    /// the ids, in order.
+    fn held_up(&self) -> Vec<u32> {
+        let going: Vec<(u32, Vec2, Vec2, bool)> = (self.out.iter())
+            .filter(|walker| walker.stays == 0)
+            .map(|walker| {
+                let (at, heading) = walker.at();
+                (walker.id, at, Vec2::from_angle(heading), walker.errand == Errand::Cart)
+            })
+            .collect();
+        let behind = |&&(id, at, ahead, cart): &&(u32, Vec2, Vec2, bool)| {
+            // A horse is longer than one who walks, and has a cart behind it.
+            let nose = if cart { 48.0 } else { 0.0 };
+            going.iter().any(|&(other, there, its, cart)| {
+                let off = there - at;
+                let near = BEHIND + nose + if cart { CART } else { 0.0 };
+                let (far, side) = (off.dot(ahead), off.dot(ahead.perpendicular()).abs());
+                // Of two at one place the later waits.
+                other != id && far < near && side < ASIDE && its.dot(ahead) > 0.6 && (far > 0.5 || far > -0.5 && other < id)
+            })
+        };
+        going.iter().filter(behind).map(|&(id, ..)| id).collect()
     }
 
     /// Someone sets out from a house taken by chance, for what is met for it or to see
@@ -338,6 +402,7 @@ impl People {
         if let Some(way) = walks.way(from_door, to_door, FARTHEST) {
             let side = self.rng.range_f32(-1.0, 1.0);
             self.goes(house.id, to.id, errand, (doorstep(house, 0.0), &way, doorstep(to, side)));
+            self.by_the_track(to);
             if let Some(walker) = self.out.last_mut() {
                 walker.fish = Building::of(to.kind) == Some(Building::Fishery);
             }
@@ -394,6 +459,7 @@ impl People {
         let gate = track.at - (field.gate - track.at);
         let within = gate - (field.gate - gate).normalized() * CART;
         self.goes(field.id, mill.id, Errand::Cart, (within, &way, doorstep(mill, 0.0)));
+        self.by_the_track(mill);
         if let Some(walker) = self.out.last_mut() {
             walker.gone = CART;
         }
@@ -431,12 +497,23 @@ impl People {
         }
     }
 
+    /// The last who set out goes to a building off the road by its own way, and not
+    /// through what is beside that.
+    fn by_the_track(&mut self, to: &House) {
+        if let Some(walker) = self.out.last_mut().filter(|_| to.gate.is_some()) {
+            let end = walker.way.len() - 1;
+            walker.way.insert(end, to.at + to.front() * to.slab().half.y);
+            walker.long = length(&walker.way);
+        }
+    }
+
     fn goes(&mut self, house: u32, to: u32, errand: Errand, (from, way, end): (Vec2, &[(Vec2, f32)], Vec2)) {
         let share = self.rng.range_f32(0.22, 0.66);
         let mut places = vec![from];
         if way.first().zip(way.last()).is_some_and(|(a, b)| a.0.distance(b.0) > 1.0) {
             places.extend(aside(way, share));
         }
+        let road = if places.len() > 1 { way.to_vec() } else { Vec::new() };
         places.push(end);
         let long = length(&places);
         self.ids += 1;
@@ -446,11 +523,15 @@ impl People {
             to,
             errand,
             fish: false,
+            sheaf: false,
             way: places,
             long,
             gone: 0.0,
             back: false,
             stays: 0,
+            road,
+            share,
+            faced: 0.0,
         });
     }
 
@@ -467,10 +548,13 @@ impl People {
                 return false;
             }
             // The two ends of a way are doorsteps, or at a field its gate and a place in it,
-            // and all else is on a road.
+            // and all else is on a road or on the way to a building off it.
             let inside = |at: &Vec2| town.fields.iter().any(|field| field.slab().grown(8.0).holds(*at));
+            let track = town.houses.iter().find(|house| house.id == walker.to).and_then(House::track);
             let count = walker.way.len();
-            let on = |at: &Vec2| on(at) || walker.errand == Errand::Farm && inside(at);
+            let on = |at: &Vec2| {
+                on(at) || walker.errand == Errand::Farm && inside(at) || track.is_some_and(|track| track.grown(8.0).holds(*at))
+            };
             if count > 2 && !walker.way[1..count - 1].iter().all(on) {
                 return false;
             }
@@ -479,6 +563,7 @@ impl People {
             }
             if walker.to != 0 && !stands(walker.to) && !walker.back {
                 walker.turn_back();
+                walker.stays = 0;
             }
             true
         });
@@ -513,11 +598,26 @@ pub fn draw(people: &People, town: &Town, far: f32, d: &mut DrawList) {
             // It is as large as it will be once it is out of the field, and until it is unloaded.
             let grown = ((walker.gone - CART) / 30.0).clamp(0.1, 1.0);
             let left = if still { (walker.stays as f32 / 20.0).clamp(0.1, 1.0) } else { 1.0 };
-            let behind = walker.place(walker.gone - CART);
+            // As far behind it at a corner as on a straight road.
+            let behind = at + (walker.place(walker.gone - CART) - at).normalized() * CART;
             let size = grown.min(left);
-            let bob = if still { 0.0 } else { trig::sin(walker.gone / STRIDE * std::f32::consts::PI).abs() };
-            put(look, at.at_height(0.6 + 1.5 * bob), Turn3::about_z(heading), size, walker.id);
-            put("handcart_load", behind.at_height(0.6), Turn3::about_z((at - behind).angle()), size, walker.id);
+            let step = if still { 0.0 } else { trig::sin(walker.gone / 34.0 * PI) };
+            let across = vec3(0.0, 1.0, 0.0);
+            let (horse, faces) = (at.at_height(0.6 + 1.5 * step.abs()), Turn3::about_z(heading));
+            put(look, horse, faces, size, walker.id);
+            // Each leg goes with the one across from it.
+            for (x, side) in [(-29.0, -1.0), (-29.0, 1.0), (19.0, -1.0), (19.0, 1.0)] {
+                let hip = horse + faces.apply(vec3(x, side * 7.0, 43.0)) * size;
+                let swing = 0.42 * step * side * if x > 0.0 { 1.0 } else { -1.0 };
+                put("horse_leg", hip, faces * Turn3::about(across, swing), size, walker.id);
+            }
+            let faces = Turn3::about_z((at - behind).angle());
+            put("cart", behind.at_height(0.6), faces, size, walker.id);
+            for side in [-1.0, 1.0] {
+                let hub = behind.at_height(0.6) + faces.apply(vec3(0.0, side * 21.5, 19.6)) * size;
+                let out = Turn3::about_z(if side > 0.0 { 0.0 } else { PI });
+                put("cart_wheel", hub, faces * out * Turn3::about(across, side * walker.gone / 19.0), size, walker.id);
+            }
             continue;
         }
         // A child is this much of a grown one, and the legs of a farmer are seen, which
@@ -525,7 +625,7 @@ pub fn draw(people: &People, town: &Town, far: f32, d: &mut DrawList) {
         let size: f32 = if look.starts_with("child") { 0.6 } else { 1.0 };
         let step = if look.starts_with("farmer") { 4.0 } else { 9.0 * size };
         // A step is half a turn of the legs.
-        let (sin, cos) = trig::sin_cos(walker.gone / (STRIDE * size.sqrt()) * std::f32::consts::PI);
+        let (sin, cos) = trig::sin_cos(walker.gone / (STRIDE * size.sqrt()) * PI);
         let (sin, cos) = if still { (0.0, 0.0) } else { (sin, cos) };
         let faces = Turn3::about_z(heading);
         let sways = faces * Turn3::about(vec3(1.0, 0.0, 0.0), sin * 0.05);

@@ -51,7 +51,7 @@ use view::View;
 pub const CANVAS: (u32, u32) = (640, 360);
 
 /// How far from the middle of the land the view can go, along x and along y.
-pub const LAND: f32 = 2200.0;
+pub const LAND: f32 = 3000.0;
 
 /// A size of road. A width is for the roads laid after it is changed.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -218,6 +218,9 @@ const ZOOM_IN: Act = Act::of(World::ACTIONS, "zoom_in");
 const ZOOM_OUT: Act = Act::of(World::ACTIONS, "zoom_out");
 const PAUSE: Act = Act::of(World::ACTIONS, "pause");
 const FASTER: Act = Act::of(World::ACTIONS, "faster");
+
+/// The steps of its people that a town has when it is opened again, which it does not keep.
+const OUT: u32 = 1500;
 
 /// The steps from one time the town is kept to the next.
 const KEEP: u32 = 60 * 60;
@@ -573,7 +576,7 @@ impl Game for World {
 
     fn load(seed: u64, tuning: Tuning, save: &Save) -> Result<Self, String> {
         let kept: Kept = save.read()?;
-        let world = World {
+        let mut world = World {
             rng: kept.rng,
             name: kept.name,
             view: kept.view,
@@ -583,6 +586,10 @@ impl Game for World {
             ..World::new(seed, tuning)
         };
         world.check_invariants()?;
+        // Its people are out already.
+        for _ in 0..OUT {
+            world.people.step(&world.town, &world.tuning, &[]);
+        }
         Ok(world)
     }
 

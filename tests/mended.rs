@@ -270,3 +270,37 @@ fn news_is_told_as_long_at_every_pace() {
     let slow = lasts(1);
     assert!([2, 3].into_iter().all(|pace| lasts(pace) + 60 > slow), "{slow} {} {}", lasts(2), lasts(3));
 }
+
+/// Nobody jumps or faces about at once, on the way there and home again on the other side
+/// of the road, and nobody waits behind another for ever.
+#[test]
+fn who_walks_goes_smoothly_and_gets_there() {
+    use std::collections::BTreeMap;
+    let mut world = crate::people::town(2, 60.0);
+    let (mut last, mut home): (BTreeMap<u32, (Vec2, f32)>, u32) = (BTreeMap::new(), 0);
+    let mut since: BTreeMap<u32, u32> = BTreeMap::new();
+    for _ in 0..60 * 120 {
+        world.step(&Input::NONE, &mut Vec::new());
+        for walker in &world.people.out {
+            *since.entry(walker.id).or_default() += 1;
+            let (at, turn) = walker.at();
+            if let Some((was, faced)) = last.insert(walker.id, (at, turn)) {
+                let off = (turn - faced + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+                assert!(at.distance(was) < 1.6 && off.abs() < 0.7, "{was:?} to {at:?}, by {off}: {walker:?}");
+            }
+            home += u32::from(walker.back);
+            assert!(since[&walker.id] < 60 * 110, "{walker:?}");
+        }
+    }
+    assert!(home > 100, "{home}");
+}
+
+/// A town that is opened again has its people in the streets.
+#[test]
+fn a_town_that_is_opened_has_people_out() {
+    let world = crate::people::town(2, 90.0);
+    let kept = world.save().expect("it is kept");
+    let again = World::load(1, world.tuning.clone(), &kept).expect("it opens");
+    assert!(again.people.out.len() * 3 > world.people.out.len() * 2, "{} of {}", again.people.out.len(), world.people.out.len());
+    assert_eq!(again.town, world.town);
+}

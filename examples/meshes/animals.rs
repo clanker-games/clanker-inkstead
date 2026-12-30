@@ -101,11 +101,25 @@ fn cow() -> Sheet {
     out
 }
 
-fn horse() -> Sheet {
+/// A leg of the horse that walks, from where it swings.
+fn horse_leg() -> Sheet {
     let mut out = Sheet::default();
-    let coat = Paint('t', 6, -9);
+    let path = [([0.0, 0.0, -43.0], 4.8 * 0.62, 4.8 * 0.66), ([0.0, 0.0, 0.0], 4.8 * 0.9, 4.8 * 1.1)];
+    let rings = tube(&path, Y, 4);
+    out.piece(Some(("outline", THIN)), |piece| loft(piece, &rings, |_, _| COAT, None));
+    out
+}
+
+const COAT: Paint = Paint('t', 6, -9);
+
+/// It standing, or without its legs, for one that walks.
+fn horse(stands: bool) -> Sheet {
+    let mut out = Sheet::default();
+    let coat = COAT;
     let mane = Paint('u', 0, -2);
-    legs(&mut out, [-29.0, 19.0], 7.0, 43.0, 4.8, coat);
+    if stands {
+        legs(&mut out, [-29.0, 19.0], 7.0, 43.0, 4.8, coat);
+    }
     let path = [
         ([-40.0, 0.0, 53.0], 6.0, 7.0),
         ([-32.0, 0.0, 52.0], 12.0, 13.5),
@@ -476,10 +490,18 @@ fn level_up(at: V, r: f64, many: usize) -> Ring {
     ring(at, [r, 0.0, 0.0], [0.0, 0.0, r], many)
 }
 
-fn handcart() -> Sheet {
+/// A wheel of the cart, turned about its middle, its outer side to +y.
+fn cart_wheel() -> Sheet {
+    let mut out = Sheet::default();
+    wheel(&mut out, 0.0, 19.0, 1.0);
+    out.moved(|[x, y, z]| [x, y, z - 19.6]);
+    out
+}
+
+/// A cart with its load, and no wheels.
+fn cart() -> Sheet {
     let mut out = Sheet::default();
     for s in [-1.0, 1.0] {
-        wheel(&mut out, s * 21.5, 19.0, s);
         // A shaft, from under the bed to beside a horse or before a man.
         out.edged(THIN, |piece| {
             let at = |x: f64, z: f64| [[x, s * 14.6, z - 1.8], [x, s * 18.0, z - 1.8], [x, s * 18.0, z + 1.8], [x, s * 14.6, z + 1.8]].to_vec();
@@ -609,14 +631,17 @@ fn rowboat() -> Sheet {
 pub fn parts() -> Vec<(&'static str, Sheet)> {
     vec![
         ("cow", cow()),
-        ("horse", horse()),
+        ("horse", horse(true)),
+        ("horse_body", horse(false)),
+        ("horse_leg", horse_leg()),
         ("sheep", sheep()),
         ("pig", pig()),
         ("dog", dog()),
         ("goose", goose()),
         ("hen", hen()),
         ("swan", swan()),
-        ("handcart_load", handcart()),
+        ("cart", cart()),
+        ("cart_wheel", cart_wheel()),
         ("rowboat", rowboat()),
     ]
 }

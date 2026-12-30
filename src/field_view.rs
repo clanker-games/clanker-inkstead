@@ -8,7 +8,7 @@ use engine::prelude::*;
 
 use crate::fields::{Crop, Field, TILE};
 use crate::ground::Slab;
-use crate::hills::Hills;
+use crate::homes::Kind;
 use crate::town::Town;
 use crate::view::{chance, either};
 
@@ -53,8 +53,13 @@ pub fn grazed(field: &Field, clock: u32) -> f32 {
     ((year - 0.9) / 0.003).min((0.995 - year) / 0.003).clamp(0.0, 1.0)
 }
 
+/// Whether most of a field of wheat is cut.
+pub fn is_cut(field: &Field, clock: u32) -> bool {
+    field.crop == Crop::Wheat && grown(field.crop, year_of(field, clock, 0.5)) == "crop_stubble"
+}
+
 pub fn draw(town: &Town, d: &mut DrawList) {
-    draw_hills(&town.hills, d);
+    draw_hills(town, d);
     let tracks = (town.fields.iter().map(|field| (field.id, field.track())))
         .chain(town.houses.iter().filter_map(|house| Some((house.id, house.track()?))));
     for (id, track) in tracks {
@@ -133,7 +138,11 @@ fn hedge(field: &Field, slab: &Slab, put: &mut dyn FnMut(&'static str, Vec3, f32
 }
 
 /// The hills, and the pines and rocks at their feet.
-fn draw_hills(hills: &Hills, d: &mut DrawList) {
+fn draw_hills(town: &Town, d: &mut DrawList) {
+    let hills = &town.hills;
+    // Not in what is cut into the hill.
+    let cut = town.houses.iter().filter(|house| house.kind == Kind::Quarry).map(|house| house.slab().grown(14.0));
+    let cut: Vec<Slab> = cut.collect();
     const SHAPES: [&str; crate::hills::SHAPES as usize] = ["hill_0", "hill_1", "hill_2", "hill_3"];
     for (shape, name) in SHAPES.into_iter().enumerate() {
         for (k, hill) in hills.0.iter().enumerate().filter(|(_, hill)| hill.shape as usize == shape) {
@@ -149,7 +158,7 @@ fn draw_hills(hills: &Hills, d: &mut DrawList) {
                 let at = hill.at + out * (hill.reach() * (0.93 + 0.1 * chance(id, 69)));
                 // Not in the foot of the next.
                 let clear = hills.0.iter().enumerate().all(|(other, of)| other == k || of.at.distance(at) > of.reach() * 0.95);
-                if clear {
+                if clear && !cut.iter().any(|slab| slab.holds(at)) {
                     let scale = 0.8 + 0.4 * chance(id, 73);
                     d.solid(name, at.at_height(0.0)).turn(chance(id, 74) * PI * 2.0).scale(scale).tag("hill", k as u32);
                 }

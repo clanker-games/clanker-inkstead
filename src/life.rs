@@ -110,7 +110,8 @@ pub fn creatures(town: &Town) -> Vec<Creature> {
                 walks(0, "hen", (-15.0, 100.0), (30.0, 112.0));
                 walks(1, "hen", (20.0, 74.0), (-10.0, 112.0));
             }
-            Kind::Market => walks(0, "dog", (-60.0, house.slab().half.y - 6.0), (50.0, house.slab().half.y - 6.0)),
+            // At the end of the stalls, where nobody stands.
+            Kind::Market => walks(0, "dog", (104.0, house.slab().half.y - 6.0), (136.0, house.slab().half.y - 40.0)),
             // Waiting for its shoes.
             Kind::Smithy => put("horse", (by(house, -72.0, 82.0), house.front().angle() + PI / 2.0), 0.6, 1.0, house.id),
             Kind::Square => {

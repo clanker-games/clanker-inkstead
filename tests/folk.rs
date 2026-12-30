@@ -21,11 +21,15 @@ fn a_figure_is_one_light_mesh_that_stands_on_the_ground() {
         assert!((left + right).abs() < 0.5, "{name} is not in the middle");
         assert!(mesh.triangles().len() <= 190, "{name} has {}", mesh.triangles().len());
     }
-    for name in ["cow", "sheep", "pig", "dog", "goose", "hen", "swan", "horse", "handcart_load", "rowboat"] {
+    for name in ["cow", "sheep", "pig", "dog", "goose", "hen", "swan", "horse", "rowboat"] {
         let mesh = assets.mesh(name).unwrap_or_else(|| panic!("{name} is not one mesh"));
         assert!(mesh.triangles().len() <= 300, "{name} has {}", mesh.triangles().len());
         // What is on the water goes a little under it.
         let (low, water) = (mesh.bounds().0[2], ["swan", "rowboat"].contains(&name));
         assert!(if water { (-4.0..0.0).contains(&low) } else { low.abs() < 1.0 }, "{name} begins at {low}");
+    }
+    // What is put together to go along the road.
+    for name in ["horse_body", "horse_leg", "cart", "cart_wheel"] {
+        assert!(assets.mesh(name).is_some_and(|mesh| mesh.triangles().len() <= 300), "{name}");
     }
 }

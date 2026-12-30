@@ -152,7 +152,8 @@ pub fn draw(page: &Page, d: &mut DrawList) {
                 let id = 10 + (side * SIDE + k) as u32;
                 let share = begun + 0.42 * k as f32 / SIDE as f32;
                 let of = match name {
-                    "bar" => Some((at, share)),
+                    // It grows on from the one before it.
+                    "bar" => Some((at - along * (BAR / 2.0 * (1.0 - grown(page.painted, share))), share)),
                     "vine_0" | "vine_1" | "vine_2" => {
                         let kind = ["vine_0", "vine_1", "vine_2"][(k + side) % 3];
                         (kind == name).then_some((at, share + 0.05))
@@ -182,7 +183,9 @@ pub fn draw(page: &Page, d: &mut DrawList) {
     .into_iter()
     .enumerate()
     {
-        put(name, vec2(x, y * MARGIN), 0.0, 1.35 * grown(page.painted, begun), 90 + k as u32);
+        // Those below stand clear of the vines, for the menu is over what is under them.
+        let off = if y > 0.0 { MARGIN + 260.0 } else { -MARGIN };
+        put(name, vec2(x, off), 0.0, 1.35 * grown(page.painted, begun), 90 + k as u32);
     }
     // And what the town did, down the two sides in the order it was done.
     for (k, (deed, dry)) in page.deeds.iter().zip(&page.dry).enumerate() {
