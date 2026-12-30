@@ -42,6 +42,11 @@ pub struct Field {
     /// The place on the road where it is come to.
     pub gate: Vec2,
     pub crop: Crop,
+    /// The mill that has its grain before the others that stood when it was sown: the
+    /// nearest that had no bread left, or 0. It is not known until the bread is next
+    /// shared out.
+    #[serde(default)]
+    pub to: Option<u32>,
 }
 
 impl Field {
@@ -94,6 +99,7 @@ impl Town {
                 deep: PLAIN.1,
                 gate: from,
                 crop: Crop::Wheat,
+                to: None,
             },
             gone: Vec::new(),
             unfit: Some(Unfit::NoRoad),
@@ -211,19 +217,28 @@ pub fn short(track: &Slab) -> Slab {
 }
 
 /// The mills, by their places among the houses, that each field's grain could go to: the
-/// field and the mill. The mill that was built first takes its grain first, so that a
-/// new one takes nobody's bread, and the nearest field's first.
-pub fn ways_to_mills(fields: &[Field], walks: &Walks, mills: &[(usize, Vec<f32>, Door)], reach: f32) -> Vec<(usize, usize)> {
+/// field and the mill. What came first goes first, a mill as well as a field, so that a new
+/// one takes nobody's bread, and then the mill that the field is for, and the nearest. The
+/// mill in hand, which has no id yet, comes last.
+pub fn ways_to_mills(
+    fields: &[Field],
+    walks: &Walks,
+    mills: &[(usize, Vec<f32>, Door)],
+    reach: f32,
+    houses: &[House],
+) -> Vec<(usize, usize)> {
     let mut ways = Vec::new();
     for (k, field) in fields.iter().enumerate() {
         let Some(gate) = walks.gate(field.gate) else { continue };
         for (mill, far, door) in mills {
             let cost = walks.between(*door, far, gate);
             if cost <= reach {
-                ways.push((*mill, cost.to_bits(), k));
+                let id = houses[*mill].id;
+                let since = field.id.max(if id == 0 { u32::MAX } else { id });
+                ways.push((since, field.to != Some(id), cost.to_bits(), k, *mill));
             }
         }
     }
     ways.sort_unstable();
-    ways.into_iter().map(|(mill, _, field)| (field, mill)).collect()
+    ways.into_iter().map(|(.., field, mill)| (field, mill)).collect()
 }

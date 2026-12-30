@@ -256,3 +256,25 @@ fn a_home_at_a_corner_has_its_turret_by_the_other_road() {
     }
     assert!(corners > 10, "{corners} corners");
 }
+
+/// A banner hangs clear of a bay on its floor, at the other corner or not at all.
+#[test]
+fn no_banner_hangs_in_a_bay() {
+    let (mut banners, mut both) = (0, 0);
+    for (kind, id) in kinds() {
+        for comforts in [2, 4] {
+            let parts = dressed(kind, id, comforts);
+            let of = |name: &str| parts.iter().filter(|part| part.shape.starts_with(name)).map(|part| part.at).collect::<Vec<_>>();
+            for banner in of("banner_") {
+                banners += 1;
+                for bay in of("oriel_") {
+                    both += 1;
+                    // A bay is as high as its floor, and a banner hangs from the top of one.
+                    let apart = (banner.x - bay.x).abs() > 55.0;
+                    assert!(apart || banner.z < bay.z || banner.z > bay.z + 84.0, "{kind:?} {id}");
+                }
+            }
+        }
+    }
+    assert!(banners > 500 && both > 50, "{banners} {both}");
+}

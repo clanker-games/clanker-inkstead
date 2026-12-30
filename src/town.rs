@@ -226,6 +226,22 @@ pub struct Tree {
     pub tone: u32,
 }
 
+/// A free place for a house that nobody comes to.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Wanting {
+    pub at: Vec2,
+    /// The way its front would face.
+    pub facing: f32,
+    /// The first of what it has not in reach, or what there is too little of there.
+    pub need: Need,
+}
+
+impl Wanting {
+    pub fn house(&self) -> House {
+        House { facing: self.facing, ..House::new(0, Kind::Tiled, self.at) }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Town {
     pub ids: Ids,
@@ -248,11 +264,10 @@ pub struct Town {
     /// Whether no plot was free, with water in reach of it, when one was last looked for,
     /// and nothing has changed since that would make one so.
     pub full: bool,
-    /// Whether that was for want of water alone.
+    /// What it was for want of.
     pub barren: Option<Need>,
-    /// Where that ground is: a place for a house and the way its front would face, each
-    /// well apart from the others.
-    pub wanting: Vec<(Vec2, f32)>,
+    /// Where that ground is, each place well apart from the others.
+    pub wanting: Vec<Wanting>,
     pub rank: Rank,
     /// The steps for which it is still told that the town has grown to that.
     pub news: u32,
@@ -657,6 +672,7 @@ impl Town {
         self.share = self.share.saturating_sub(1);
         if self.share == 0 {
             self.share = SHARE;
+            self.sort_out_fields(tuning);
             self.share_out(tuning, events);
         }
         // A full town looks again now and then, for what no change of its own told it of.
@@ -670,38 +686,55 @@ impl Town {
             return;
         }
         self.wait = every(false);
-        let mut plots = self.plots(tuning);
-        self.barren = None;
-        self.wanting.clear();
-        if tuning.needs && !plots.is_empty() {
-            let all: Vec<House> = plots.iter().map(Plot::house).collect();
-            self.barren = self.served(&mut plots, tuning);
-            if self.barren.is_some() {
-                self.wants_there(&all);
-            }
-        }
-        let mut tries = 12;
-        let plot = loop {
-            if plots.is_empty() {
-                self.full = true;
+        let Some(plot) = self.look(tuning, rng) else {
+            if self.full {
                 self.wait = every(true);
-                return;
             }
-            let plot = plots.swap_remove(rng.index(plots.len()));
-            let Err(need) = self.has_room(&plot, tuning) else { break plot };
-            self.barren = Some(need);
-            self.wants_there(&[plot.house()]);
-            tries -= 1;
-            if tries == 0 {
-                return;
-            }
+            return;
         };
-        self.barren = None;
-        self.full = false;
-        self.wanting.clear();
         let kind = self.choose(&plot, rng);
         let id = self.settle(&plot, kind, rng);
         events.push(Event::HouseBegun { id, kind });
+    }
+
+    /// Looks for a free plot with all in reach that a house there must have, and remembers
+    /// what the free ground wants if there is none.
+    fn look(&mut self, tuning: &Tuning, rng: &mut Rng) -> Option<Plot> {
+        self.barren = None;
+        self.wanting.clear();
+        let mut plots = self.plots(tuning);
+        // What is lacked, that which would do by itself first.
+        let mut lacked = Vec::new();
+        if tuning.needs && !plots.is_empty() {
+            let lacks = self.lacking(&plots, tuning);
+            let of = lacks.iter().zip(&plots);
+            let mut dry: Vec<_> = of.filter_map(|(lack, plot)| Some(((*lack)?, plot.house()))).collect();
+            dry.sort_by_key(|&((more, _), _)| more);
+            for ((more, need), house) in dry {
+                self.wants_there(&house, need);
+                lacked.push((more, need));
+            }
+            let mut lacks = lacks.iter();
+            plots.retain(|_| lacks.next() == Some(&None));
+        }
+        for _ in 0..12 {
+            if plots.is_empty() {
+                self.full = true;
+                self.barren = lacked.into_iter().min_by_key(|&(more, need)| (more, need as usize)).map(|(_, need)| need);
+                return None;
+            }
+            let plot = plots.swap_remove(rng.index(plots.len()));
+            let Err(need) = self.has_room(&plot, tuning) else {
+                self.barren = None;
+                self.full = false;
+                self.wanting.clear();
+                return Some(plot);
+            };
+            self.barren = Some(need);
+            self.wants_there(&plot.house(), need);
+            lacked.push((false, need));
+        }
+        None
     }
 
     /// The house that is seen where the eye at `from` looks at a place on the ground, or
@@ -712,33 +745,60 @@ impl Town {
         met.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, id)| id)
     }
 
-    /// Remembers of these those that are well apart.
-    fn wants_there(&mut self, houses: &[House]) {
-        for house in houses {
-            if self.wanting.iter().all(|(at, _)| at.distance(house.at) > 220.0) {
-                self.wanting.push((house.at, house.facing));
-            }
+    /// Remembers what a place lacks, if it is well apart from the others.
+    fn wants_there(&mut self, house: &House, need: Need) {
+        if self.wanting.iter().all(|place| place.at.distance(house.at) > 220.0) {
+            let (at, facing) = (house.at, house.facing);
+            self.wanting.push(Wanting { at, facing, need });
         }
     }
 
-    /// Leaves of the plots those that have in reach all that a first family must have,
-    /// with some to spare, or gives what it is that none has.
-    fn served(&self, plots: &mut Vec<Plot>, tuning: &Tuning) -> Option<Need> {
+    /// What each plot has not in reach, with some to spare, that a first family must have:
+    /// the first of it, and whether there is more.
+    fn lacking(&self, plots: &[Plot], tuning: &Tuning) -> Vec<Option<(bool, Need)>> {
         let walks = Walks::new(&self.roads, tuning);
         let left = supply(self, tuning).left;
         let wants = self.rank.wants();
-        for need in Need::ALL.into_iter().filter(|&need| wants.has(need)) {
-            let by = with_some_left(&self.houses, need, &left, &walks, tuning);
-            plots.retain(|plot| {
-                walks.door(&plot.house()).is_some_and(|to| {
-                    by.iter().any(|(door, far, reach)| walks.between(*door, far, to) <= *reach)
-                })
+        let by: Vec<_> = (Need::ALL.into_iter())
+            .filter(|&need| wants.has(need))
+            .map(|need| (need, with_some_left(&self.houses, need, &left, &walks, tuning)))
+            .collect();
+        let of = |plot: &Plot| {
+            let to = walks.door(&plot.house());
+            let has = |by: &[(Door, Vec<f32>, f32)]| {
+                to.is_some_and(|to| by.iter().any(|(door, far, reach)| walks.between(*door, far, to) <= *reach))
+            };
+            let mut lacks = by.iter().filter(|(_, by)| !has(by)).map(|&(need, _)| need);
+            let first = lacks.next()?;
+            Some((lacks.next().is_some(), first))
+        };
+        plots.iter().map(of).collect()
+    }
+
+    /// Finds for each new field the mill that asks for its grain.
+    fn sort_out_fields(&mut self, tuning: &Tuning) {
+        while let Some(k) = self.fields.iter().position(|field| field.to.is_none()) {
+            // As all is without it.
+            let field = self.fields.remove(k);
+            let reach = self.reach(&self.houses, tuning);
+            let left = reach.deal(&families(&self.houses)).left;
+            let walks = Walks::new(&self.roads, tuning);
+            let to = walks.gate(field.gate).and_then(|gate| {
+                let far = walks.far(gate, tuning.field.reach);
+                let asks = |&(k, house): &(usize, &House)| {
+                    Building::of(house.kind).is_some_and(Building::is_mill)
+                        && house.age == GROWING
+                        && left[k] == 0
+                        && self.mill_most(house, tuning) > reach.serves[k]
+                };
+                (self.houses.iter().enumerate().filter(asks))
+                    .filter_map(|(_, house)| Some((walks.between(gate, &far, walks.door(house)?), house.id)))
+                    .filter(|&(cost, _)| cost <= tuning.field.reach)
+                    .min_by(|a, b| a.0.total_cmp(&b.0))
             });
-            if plots.is_empty() {
-                return Some(need);
-            }
+            let to = Some(to.map_or(0, |(_, id)| id));
+            self.fields.insert(k, Field { to, ..field });
         }
-        None
     }
 
     /// Whether a house there would drive nobody out, or what there is too little of.
@@ -767,6 +827,7 @@ impl Town {
         if !tuning.needs {
             return;
         }
+        self.sort_out_fields(tuning);
         let families = families(&self.houses);
         let wants = self.rank.wants();
         let reach = self.reach(&self.houses, tuning);
@@ -781,20 +842,26 @@ impl Town {
                 house.held = house.held.and_then(|_| reach.one_more(&mut supply.clone(), &mut families.clone(), k).err());
             }
         }
-        self.ask_for_grain(&reach, tuning);
+        // And what the free ground wants, with a chance of its own, since the town's is not
+        // to go otherwise for it.
+        self.look(tuning, &mut Rng::new(u64::from(self.clock)));
+        self.ask_for_grain(&reach, &supply.left, tuning);
         // And in full as soon as time goes on.
         self.share = 1;
     }
 
-    /// Of which mills there is somebody in reach who lacks bread, so that more grain
-    /// would feed them, and how many houses no mill is near.
-    fn ask_for_grain(&mut self, reach: &Reach, tuning: &Tuning) {
+    /// Of which mills, that have too little bread `left`, there is somebody in reach who lacks
+    /// it, so that more grain would feed them, and how many houses no mill is near.
+    fn ask_for_grain(&mut self, reach: &Reach, left: &[u32], tuning: &Tuning) {
         let lacks = |house: &House| house.age == GROWING && (!house.met.bread || house.held == Some(Need::Bread));
         let mut asked = vec![false; self.houses.len()];
         let mut near = vec![false; self.houses.len()];
         for (house, mill) in reach.pairs(Need::Bread) {
             near[house] = true;
-            asked[mill] |= lacks(&self.houses[house]);
+            // Who has bread wants it for one family more, and who has none for the whole house.
+            let house = &self.houses[house];
+            let wants = if house.met.bread { 1 } else { house.families.max(1) };
+            asked[mill] |= lacks(house) && left[mill] < wants;
         }
         let stands = |house: &House| house.kind.room() > 0 && house.age == GROWING;
         self.far_off = (self.houses.iter().zip(&near))
@@ -813,8 +880,8 @@ impl Town {
                 let walks = walks.as_ref()?;
                 let (door, reach) = (walks.door(mill)?, tuning.building(building).reach);
                 let far = walks.far(door, reach);
-                let house = |&(at, facing): &(Vec2, f32)| House { facing, ..House::new(0, Kind::Tiled, at) };
-                let doors = self.wanting.iter().filter_map(|place| walks.door(&house(place)));
+                let places = self.wanting.iter().filter(|place| place.need == Need::Bread);
+                let doors = places.filter_map(|place| walks.door(&place.house()));
                 Some(doors.into_iter().any(|to| walks.between(door, &far, to) <= reach))
             };
             if asked[k] || wanted() == Some(true) {
@@ -914,7 +981,7 @@ impl Town {
                 events.push(Event::HouseRaised { id: house.id, floors: home.floors });
             }
         }
-        self.ask_for_grain(&reach, tuning);
+        self.ask_for_grain(&reach, &supply.left, tuning);
         if !fallen.is_empty() {
             self.full = false;
             self.houses.retain(|house| !fallen.contains(&house.id));

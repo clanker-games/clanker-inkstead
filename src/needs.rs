@@ -549,7 +549,7 @@ impl Reach {
             serves[*k] = own.min(most);
         }
         let mut grain: Vec<u32> = town.fields.iter().map(|field| field.grain(tuning)).collect();
-        for (field, mill) in ways_to_mills(&town.fields, walks, &mills, tuning.field.reach) {
+        for (field, mill) in ways_to_mills(&town.fields, walks, &mills, tuning.field.reach, houses) {
             let more = grain[field].min(town.mill_most(&houses[mill], tuning) - serves[mill]);
             serves[mill] += more;
             grain[field] -= more;
@@ -622,6 +622,17 @@ impl Reach {
             let worse = keeps(is) < keeps(was).min(families[k].max(1));
             worse.then(|| Need::ALL.into_iter().find(|&need| was.met[k].has(need) && !is.met[k].has(need)))?
         })
+    }
+
+    /// How many families there are when all have come who would.
+    pub fn fill(&self, families: &[u32]) -> u32 {
+        let (mut families, mut supply) = (families.to_vec(), self.deal(families));
+        for k in 0..families.len() {
+            while families[k] < supply.met[k].keeps(self.rooms[k], self.wants)
+                && self.one_more(&mut supply, &mut families, k).is_ok()
+            {}
+        }
+        families.iter().sum()
     }
 
     /// Has a family more in a house that has all it needs, if nobody has to leave for
@@ -723,7 +734,7 @@ impl Town {
         let say = |words: &str| Some((words.to_string(), false));
         let warn = |words: String| Some((words, true));
         let houses = |count: usize, lack: &str| match count {
-            1 => format!("A house has {lack}"),
+            1 => format!("A house has {lack}").replace("by them", "by it").replace("their road", "its road"),
             _ => format!("{count} houses have {lack}"),
         };
         if self.roads.is_empty() {

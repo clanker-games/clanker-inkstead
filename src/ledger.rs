@@ -126,11 +126,8 @@ pub fn marks(world: &World, camera: &Camera3, gains: &[u32], d: &mut DrawList) {
 
 /// Where the ground is free that wants what the building in hand gives.
 fn free_ground(world: &World, need: Need, camera: &Camera3, d: &mut DrawList) {
-    if world.town.barren != Some(need) {
-        return;
-    }
-    for &(at, _) in &world.town.wanting {
-        let Some(at) = camera.project(at.at_height(20.0), CANVAS) else {
+    for place in world.town.wanting.iter().filter(|place| place.need == need) {
+        let Some(at) = camera.project(place.at.at_height(20.0), CANVAS) else {
             continue;
         };
         if at.x > -10.0 && at.x < CANVAS.0 as f32 + 10.0 && at.y > 0.0 && at.y < CANVAS.1 as f32 {

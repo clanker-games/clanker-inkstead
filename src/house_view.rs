@@ -317,9 +317,10 @@ impl Builder<'_> {
         // Not over the hood of a door.
         let hooded = floor == 0 && it.ground == 4;
         let bay = !places.is_empty() && !hooded && self.often(32, 0.4);
-        if bay {
+        let bay_at = bay.then(|| self.pick(33, &places));
+        if let Some(x) = bay_at {
             let tone = [0, 1, 2, 0, 0, 0][upper];
-            self.put(format!("oriel_{tone}"), self.pick(33, &places), FRONT, foot, 0.0);
+            self.put(format!("oriel_{tone}"), x, FRONT, foot, 0.0);
         }
 
         // Boxes of flowers under the windows of a floor: how far aside, and how high.
@@ -348,10 +349,15 @@ impl Builder<'_> {
             // A banner at a corner, and by four kinds at the other too.
             let of = self.pick(38, &["banner_0", "banner_1", "banner_2"]);
             let high = 100.0 + 84.0 * (usize::from(it.floors) - 1) as f32 - 16.0;
-            for side in [side, -side].into_iter().take(if self.comforts > 3 { 2 } else { 1 }) {
-                if clear(side * self.half, 60.0) {
-                    self.put(of, side * (self.half - 9.0), FRONT, high, 0.0);
-                }
+            // Not in a bay on its floor.
+            let top = floor + 2 == usize::from(it.floors);
+            let free = |side: &f32| {
+                let x = side * (self.half - 9.0);
+                clear(side * self.half, 60.0) && bay_at.is_none_or(|bay| !top || (bay - x).abs() > 60.0)
+            };
+            let sides: Vec<f32> = [side, -side].into_iter().filter(free).collect();
+            for side in sides.into_iter().take(if self.comforts > 3 { 2 } else { 1 }) {
+                self.put(of, side * (self.half - 9.0), FRONT, high, 0.0);
             }
         }
     }

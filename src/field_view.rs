@@ -9,6 +9,7 @@ use engine::prelude::*;
 use crate::fields::{Crop, Field, TILE};
 use crate::ground::Slab;
 use crate::homes::Kind;
+use crate::people::FEET_SEEN;
 use crate::town::Town;
 use crate::view::{chance, either};
 
@@ -58,7 +59,7 @@ pub fn is_cut(field: &Field, clock: u32) -> bool {
     field.crop == Crop::Wheat && grown(field.crop, year_of(field, clock, 0.5)) == "crop_stubble"
 }
 
-pub fn draw(town: &Town, d: &mut DrawList) {
+pub fn draw(town: &Town, far: f32, d: &mut DrawList) {
     draw_hills(town, d);
     let tracks = (town.fields.iter().map(|field| (field.id, field.track())))
         .chain(town.houses.iter().filter_map(|house| Some((house.id, house.track()?))));
@@ -102,7 +103,8 @@ pub fn draw(town: &Town, d: &mut DrawList) {
         hedge(field, &slab, &mut |name, at, turn| tiles.entry(name).or_default().push((at, turn, field.id)));
     }
     for (name, places) in tiles {
-        let flat = name.starts_with("crop");
+        // From far off a hedge's shadow is hardly seen, and there are more of them than houses.
+        let flat = name.starts_with("crop") || far >= FEET_SEEN;
         for (at, turn, id) in places {
             let solid = d.solid(name, at).turn(turn);
             let solid = if flat { solid.no_shadow() } else { solid };

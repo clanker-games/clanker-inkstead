@@ -104,6 +104,59 @@ fn nobody_walks_where_a_road_was() {
     }
 }
 
+/// Whoever is on the road to something that is taken away turns about and goes home, also to
+/// a building off the road and to a field, and nobody in one step.
+#[test]
+fn who_goes_to_what_is_gone_goes_home() {
+    let mut seen = std::collections::BTreeSet::new();
+    for seed in 1..=6 {
+        let mut tuning = Tuning { hills: false, ..Tuning::default() };
+        crate::needs::free(&mut tuning, Building::Fishery);
+        crate::needs::free(&mut tuning, Building::Watermill);
+        let mut world = World::new(seed, tuning);
+        let mut events = Vec::new();
+        let mut rng = Rng::new(seed);
+        for to in [vec2(0.0, 1300.0), vec2(0.0, -1300.0), vec2(1300.0, 0.0), vec2(-1300.0, 0.0)] {
+            let plan = plan(&world.town.roads, RoadSize::Lane, world.tuning.lane.width, Vec2::ZERO, to);
+            let plan = world.town.over(plan);
+            if plan.refusal.is_none() {
+                world.town.lay(&plan, &mut events);
+            }
+        }
+        for building in [Building::Well, Building::Fishery, Building::Watermill, Building::Well] {
+            for _ in 0..900 {
+                let at = vec2(rng.range_f32(-1500.0, 1500.0), rng.range_f32(-1500.0, 1500.0));
+                let site = world.town.site(building, at, &world.tuning);
+                if site.unfit.is_none() {
+                    world.town.place(&site, &mut events);
+                    break;
+                }
+            }
+        }
+        for _ in 0..4500 {
+            world.step(&Input::NONE, &mut events);
+        }
+        for house in world.town.houses.clone().into_iter().filter(|house| house.gate.is_some()) {
+            let mut world = world.clone();
+            let on_the_way = |world: &World| -> Vec<(u32, f32)> {
+                let out = world.people.out.iter().filter(|walker| walker.to == house.id && walker.errand != Errand::Cart);
+                out.filter(|walker| walker.stays == 0 && walker.gone + 5.0 < walker.long).map(|walker| (walker.id, walker.at().1)).collect()
+            };
+            let before = on_the_way(&world);
+            let mut events = Vec::new();
+            world.town.take_down(house.id, &mut events);
+            world.people.mend_for(&world.town, &events);
+            for (id, faced) in before {
+                let walker = world.people.out.iter().find(|walker| walker.id == id).expect("still in the street");
+                let turned = (walker.at().1 - faced + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+                assert!(walker.back && turned.abs() < 0.6 && !walker.is_in(&world.town), "{turned}");
+                seen.insert(Building::of(house.kind).map(Building::title));
+            }
+        }
+    }
+    assert!(seen.contains(&Some("Fishery")), "{seen:?}");
+}
+
 #[test]
 fn a_town_is_kept_and_loads_as_it_was() {
     let world = town(5, 60.0);

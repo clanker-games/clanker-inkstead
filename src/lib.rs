@@ -587,9 +587,7 @@ impl Game for World {
         };
         world.check_invariants()?;
         // Its people are out already.
-        for _ in 0..OUT {
-            world.people.step(&world.town, &world.tuning, &[]);
-        }
+        world.people.fill(&world.town, &world.tuning, OUT);
         Ok(world)
     }
 

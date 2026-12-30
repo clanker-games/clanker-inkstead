@@ -11,7 +11,6 @@ use crate::Tuning;
 use crate::fields::short;
 use crate::ground::{Slab, from_middle};
 use crate::hills;
-use crate::homes::Kind;
 use crate::needs::{Building, Door, Need, Reach, Supply, Walks, families};
 use crate::river::WATER;
 use crate::roads;
@@ -301,21 +300,16 @@ impl Town {
         let mut families = families(&houses);
         let mut supply = reach.deal(&families);
         let need = site.building.gives();
-        let wants = self.rank.wants();
+        let comes = site.building.is_comfort().then(|| self.comes_by(&houses, &reach, &supply, need, tuning));
         let (mut gains, mut count, mut room) = (Vec::new(), 0, 0);
         for (k, house) in houses.iter().enumerate() {
             let now = supply.met[k].has(need) && !house.met.has(need);
             let before = families[k];
-            // How much more room there is by it, and for how many of them that come.
+            // Whether there is more room by it.
             let better = site.building.is_comfort() && house.kind.room() > 0 && reach.comforts[k] > house.comforts;
-            let come = if better {
+            if better {
                 room += reach.rooms[k].saturating_sub(house.room());
-                let keeps = |room: u32| supply.met[k].keeps(room, wants);
-                keeps(reach.rooms[k]).saturating_sub(keeps(house.room()))
-            } else {
-                0
-            };
-            count += come;
+            }
             if need == Need::Comfort {
                 if better {
                     gains.push(house.id);
@@ -333,14 +327,14 @@ impl Town {
                 }
                 _ => 0,
             };
-            if more > 0 || come > 0 || now && need != Need::Chapel {
+            if more > 0 || better || now && need != Need::Chapel {
                 gains.push(house.id);
                 count += more;
             }
         }
         Gain {
             houses: gains,
-            count,
+            count: comes.unwrap_or(count),
             room,
             near: reach.pairs(need).filter(|&(_, by)| by + 1 == houses.len()).count(),
             brings: if site.building.is_mill() { reach.serves[houses.len() - 1] } else { 0 },
@@ -348,12 +342,24 @@ impl Town {
         }
     }
 
+    /// How many families have something by the last of the `houses`, which makes the others
+    /// better to live in: those who get its need, and those who come and would not have come
+    /// without it. Room alone brings nobody where the water is used up.
+    fn comes_by(&self, houses: &[House], reach: &Reach, supply: &Supply, need: Need, tuning: &Tuning) -> u32 {
+        let last = houses.len() - 1;
+        let families = families(houses);
+        let gets = |k: &usize| need != Need::Comfort && supply.met[*k].has(need) && !houses[*k].met.has(need);
+        let given: u32 = (0..last).filter(gets).map(|k| families[k]).sum();
+        let without = self.reach(&houses[..last], tuning).fill(&families[..last]);
+        given + reach.fill(&families).saturating_sub(without)
+    }
+
     /// The places for a house that want what the building gives and would be in its reach,
     /// and what those want too that it does not open.
     fn opens(&self, site: &Site, supply: &Supply, reach: &Reach, houses: &[House], tuning: &Tuning) -> Gain {
         let need = site.building.gives();
         let mut gain = Gain::default();
-        if self.barren != Some(need) || site.building.is_mill() && reach.serves[houses.len() - 1] == 0 {
+        if !self.rank.wants().has(need) || site.building.is_mill() && reach.serves[houses.len() - 1] == 0 {
             return gain;
         }
         let walks = Walks::new(&self.roads, tuning);
@@ -361,12 +367,20 @@ impl Town {
         let reach = tuning.building(site.building).reach;
         let far = walks.far(door, reach);
         let ground = [Some(site.house.slab()), site.house.track()];
-        let doors: Vec<Door> = (self.wanting.iter())
-            .map(|&(at, facing)| House { facing, ..House::new(0, Kind::Tiled, at) })
+        // Where there is some of it now, without the building.
+        let mut left = supply.left.clone();
+        left[houses.len() - 1] = 0;
+        let had = with_some_left(houses, need, &left, &walks, tuning);
+        let has = |by: &[(Door, Vec<f32>, f32)], to: Door| {
+            by.iter().any(|(door, far, reach)| walks.between(*door, far, to) <= *reach)
+        };
+        let doors: Vec<(Door, Need)> = (self.wanting.iter())
+            .map(|place| (place.house(), place.need))
             // Not the ground it stands on itself.
-            .filter(|house| !ground.iter().flatten().any(|slab| slab.overlaps(&house.slab().grown(-CROWDED))))
-            .filter_map(|house| walks.door(&house))
-            .filter(|&to| walks.between(door, &far, to) <= reach)
+            .filter(|(house, _)| !ground.iter().flatten().any(|slab| slab.overlaps(&house.slab().grown(-CROWDED))))
+            .filter_map(|(house, lacks)| Some((walks.door(&house)?, lacks)))
+            .filter(|&(to, _)| walks.between(door, &far, to) <= reach)
+            .filter(|&(to, lacks)| lacks == need || !has(&had, to))
             .collect();
         if doors.is_empty() {
             return gain;
@@ -377,10 +391,10 @@ impl Town {
             .filter(|&other| other != need && wants.has(other))
             .map(|other| (other, with_some_left(houses, other, &supply.left, &walks, tuning)))
             .collect();
-        for to in doors {
-            let lacks = others.iter().find(|(_, by)| !by.iter().any(|(door, far, reach)| walks.between(*door, far, to) <= *reach));
-            match lacks {
-                Some((other, _)) => gain.wants_too = Some(*other),
+        for (to, lacks) in doors {
+            let other = others.iter().find(|(_, by)| !has(by, to)).map(|&(other, _)| other);
+            match other.or((lacks != need).then_some(lacks)) {
+                Some(other) => gain.wants_too = Some(other),
                 None => gain.opens += 1,
             }
         }

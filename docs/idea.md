@@ -35,7 +35,7 @@ What the owner has said the game is, and what is still open. Add to it as things
   - The river has a watermill, which wants fields and feeds the most, and a fishery, which wants none and feeds few.
   - A comfort in reach gives a house room for one family more, two kinds for two and four kinds for three. None is needed, and nothing goes when one is taken down but the families it had room for.
   - The border is whole at 260 families, and never fades when some leave. The pictures are of a village, a hundred squares of field, a bridge, a chapel, a town and a guildhall.
-  - Grain goes to the mill built first. Mills, markets and smithies reach farther than at first, after towns played by the computer stood still for want of them: the page's advice alone now leads to some 155 to 195 families in an hour, where it led to 80, and a player who builds densely to some 260.
+  - Grain goes to the older mills first, so that nothing new takes bread from anybody. Mills, markets and smithies reach farther than at first, after towns played by the computer stood still for want of them: the page's advice alone now leads to some 190 to 215 families in an hour, where it led to 80, and a player who builds densely to some 300.
   - Time stops, or goes two or four times as fast. The town is kept each minute.
 - The sounds: nobody has listened to any of them. `cargo sim sound --page` makes a page to hear each and mark it. The murmur of a town wants a recording.
 - Alone or together.

@@ -235,7 +235,7 @@ pub fn draw(world: &World, d: &mut DrawList) {
         .shadows((far * 0.8).clamp(420.0, 2600.0))
         .shadow_steps(world.tuning.shadow_steps);
     draw_ground(world, d);
-    field_view::draw(&world.town, d);
+    field_view::draw(&world.town, far, d);
     house_view::draw(&world.town, d);
     life::draw(&world.town, d);
     people::draw(&world.people, &world.town, far, d);
@@ -300,7 +300,7 @@ fn site_words(site: &Site, gain: &Gain, world: &World) -> (String, Color) {
             ("New houses can come here".to_string(), true)
         }
         (_, 0) if gain.room > 0 => {
-            ("Room for more in the houses by it, once they have bread and work".to_string(), true)
+            ("Room for more in the houses by it, once there is more water, bread and work".to_string(), true)
         }
         (Building::Chapel, 0) => ("No house in reach would grow by it".to_string(), false),
         (Building::Chapel, 1) => ("A house can grow taller by it".to_string(), true),

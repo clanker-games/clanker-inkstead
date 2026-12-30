@@ -28,6 +28,8 @@ const WATER_AT: f32 = 0.6;
 /// How far along the river a swan or a boat goes, both ways from its middle.
 const SWIMS: f32 = 95.0;
 const ROWS: f32 = 150.0;
+/// The half of a boat, and a little more.
+const BOAT: f32 = 52.0;
 /// The swans, from one to the next.
 const SWANS: f32 = 850.0;
 
@@ -113,7 +115,7 @@ pub fn creatures(town: &Town) -> Vec<Creature> {
                 walks(1, "hen", (20.0, 74.0), (-10.0, 112.0));
             }
             // At the end of the stalls, where nobody stands.
-            Kind::Market => walks(0, "dog", (104.0, house.slab().half.y - 6.0), (136.0, house.slab().half.y - 40.0)),
+            Kind::Market => walks(0, "dog", (148.0, 105.0), (148.0, 40.0)),
             // Waiting for its shoes.
             Kind::Smithy => put("horse", (by(house, -72.0, 82.0), house.front().angle() + PI / 2.0), 0.6, 1.0, house.id),
             Kind::Square => {
@@ -126,7 +128,13 @@ pub fn creatures(town: &Town) -> Vec<Creature> {
                 let (at, along) = line.nearest(house.at);
                 // By the other bank, clear of the jetty.
                 let side = (house.at - at).dot(line.at(along).1.perpendicular()).signum();
-                if let Some(way) = swims(town, id, along, -side * 54.0, (ROWS, 8.0), 0.3) {
+                // Two that are near each other share the water between them.
+                let next = (town.houses.iter())
+                    .filter(|other| other.kind == Kind::Fishery && other.id != house.id)
+                    .map(|other| (line.nearest(other.at).1 - along).abs())
+                    .fold(f32::INFINITY, f32::min);
+                let rows = ROWS.min(next / 2.0 - BOAT);
+                if let Some(way) = swims(town, id, along, -side * 54.0, (rows, 8.0), 0.3).filter(|_| rows > 20.0) {
                     put("rowboat", way, WATER_AT, 1.0, house.id);
                 }
             }

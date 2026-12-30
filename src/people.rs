@@ -25,7 +25,7 @@ const EACH: f32 = 0.9;
 const PACE: f32 = 64.0;
 const STRIDE: f32 = 25.0;
 /// From nearer than so far their feet are seen, and their shadows.
-const FEET_SEEN: f32 = 2600.0;
+pub const FEET_SEEN: f32 = 2600.0;
 /// How far they go to see one another, and the farthest anyone goes.
 const VISIT: f32 = 1300.0;
 const FARTHEST: f32 = 9000.0;
@@ -84,6 +84,8 @@ const TURNS: u32 = 18;
 /// How near one comes to whoever is before one, and how far to the side that is another way.
 const BEHIND: f32 = 27.0;
 const ASIDE: f32 = 15.0;
+/// How far a cart reaches behind its middle, and how far to its side one is clear of it.
+const LOAD: Vec2 = vec2(38.0, 34.0);
 
 /// How far it is from one angle to another, the short way round.
 fn between(from: f32, to: f32) -> f32 {
@@ -156,7 +158,7 @@ impl Walker {
     pub fn is_in(&self, town: &Town) -> bool {
         self.stays > 0
             && !matches!(self.errand, Errand::Farm | Errand::Cart)
-            && town.houses.iter().find(|house| house.id == self.to).is_none_or(|house| !stands_before(house))
+            && town.houses.iter().find(|house| house.id == self.to).is_some_and(|house| !stands_before(house))
     }
 
     /// Goes home by the same roads, on their other side: from where one went to at once,
@@ -290,6 +292,19 @@ impl People {
     pub fn step(&mut self, town: &Town, tuning: &Tuning, news: &[Event]) {
         self.mend_for(town, news);
         let held_up = self.held_up();
+        self.go_on(town, tuning, news, &held_up);
+    }
+
+    /// Has them out as in a town that has been lived in, which is not seen: nobody looks out
+    /// for another, which is nearly all that a step costs.
+    pub fn fill(&mut self, town: &Town, tuning: &Tuning, steps: u32) {
+        for _ in 0..steps {
+            self.go_on(town, tuning, &[], &[]);
+        }
+    }
+
+    /// One step, in which those that are `held_up` go slowly.
+    fn go_on(&mut self, town: &Town, tuning: &Tuning, news: &[Event], held_up: &[(u32, f32)]) {
         for walker in &mut self.out {
             if walker.stays > 0 {
                 walker.stays -= 1;
@@ -303,8 +318,8 @@ impl People {
                 }
                 continue;
             }
-            let close = held_up.binary_search(&walker.id).is_ok();
-            let pace = if close { 0.45 } else { 1.0 };
+            let held = held_up.binary_search_by_key(&walker.id, |held| held.0);
+            let pace = held.map_or(1.0, |k| held_up[k].1);
             walker.gone += PACE * (0.84 + 0.32 * chance(walker.id, 72)) * pace * DT;
             if walker.gone >= walker.long && !walker.back {
                 walker.gone = walker.long;
@@ -338,9 +353,9 @@ impl People {
         }
     }
 
-    /// Who has another right before them that goes the same way, and slows down for them:
-    /// the ids, in order.
-    fn held_up(&self) -> Vec<u32> {
+    /// Who has another right before them that goes the same way, and slows down for them,
+    /// and how much: the ids, in order.
+    fn held_up(&self) -> Vec<(u32, f32)> {
         let going: Vec<(u32, Vec2, Vec2, bool)> = (self.out.iter())
             .filter(|walker| walker.stays == 0)
             .map(|walker| {
@@ -348,18 +363,25 @@ impl People {
                 (walker.id, at, Vec2::from_angle(heading), walker.errand == Errand::Cart)
             })
             .collect();
-        let behind = |&&(id, at, ahead, cart): &&(u32, Vec2, Vec2, bool)| {
+        let pace = |&(id, at, ahead, cart): &(u32, Vec2, Vec2, bool)| {
             // A horse is longer than one who walks, and has a cart behind it.
             let nose = if cart { 48.0 } else { 0.0 };
-            going.iter().any(|&(other, there, its, cart)| {
+            let paces = going.iter().filter_map(|&(other, there, its, team)| {
                 let off = there - at;
-                let near = BEHIND + nose + if cart { CART } else { 0.0 };
                 let (far, side) = (off.dot(ahead), off.dot(ahead.perpendicular()).abs());
+                let (back, aside) = (if team { CART + LOAD.x } else { 0.0 }, if cart || team { LOAD.y } else { ASIDE });
                 // Of two at one place the later waits.
-                other != id && far < near && side < ASIDE && its.dot(ahead) > 0.6 && (far > 0.5 || far > -0.5 && other < id)
-            })
+                let held = other != id
+                    && far < BEHIND + nose + back
+                    && side < aside
+                    && its.dot(ahead) > 0.6
+                    && (far > 0.5 || far > -0.5 && other < id);
+                // Whoever is beside a cart lets it go by.
+                held.then_some(if team && !cart && far < back + 12.0 { 0.2 } else { 0.45 })
+            });
+            Some((id, paces.min_by(f32::total_cmp)?))
         };
-        going.iter().filter(behind).map(|&(id, ..)| id).collect()
+        going.iter().filter_map(pace).collect()
     }
 
     /// Someone sets out from a house taken by chance, for what is met for it or to see
@@ -462,6 +484,11 @@ impl People {
         self.by_the_track(mill);
         if let Some(walker) = self.out.last_mut() {
             walker.gone = CART;
+            // At the river the horse stops with its head before the wall. A windmill stands
+            // far behind its doorstep.
+            if mill.gate.is_some() {
+                walker.long -= 60.0;
+            }
         }
     }
 
@@ -489,12 +516,12 @@ impl People {
             return;
         }
         let end = ends[self.rng.index(ends.len())];
-        let Some(way) = walks.way(end, door, FARTHEST) else { return };
-        let from = way[0].0;
-        self.goes(house.id, 0, errand, (from, &way, doorstep(house, 0.0)));
-        if let Some(walker) = self.out.last_mut().filter(|_| errand == Errand::Leave) {
-            walker.way.reverse();
-        }
+        let leaves = errand == Errand::Leave;
+        let (from, to) = if leaves { (door, end) } else { (end, door) };
+        let Some(way) = walks.way(from, to, FARTHEST) else { return };
+        let step = doorstep(house, 0.0);
+        let ends = if leaves { (step, way[way.len() - 1].0) } else { (way[0].0, step) };
+        self.goes(house.id, 0, errand, (ends.0, &way, ends.1));
     }
 
     /// The last who set out goes to a building off the road by its own way, and not
@@ -542,20 +569,13 @@ impl People {
             town.houses.iter().any(|house| house.id == id) || town.fields.iter().any(|field| field.id == id)
         };
         let lines: Vec<_> = town.roads.iter().map(|road: &Road| (road.line(), road.width / 2.0)).collect();
-        let on = |at: &Vec2| lines.iter().any(|(line, half)| line.off(*at) < half + 30.0);
+        let on = |at: &Vec2| lines.iter().any(|(line, half)| line.off(*at) < *half);
         self.out.retain_mut(|walker| {
             if walker.errand != Errand::Leave && !stands(walker.house) {
                 return false;
             }
-            // The two ends of a way are doorsteps, or at a field its gate and a place in it,
-            // and all else is on a road or on the way to a building off it.
-            let inside = |at: &Vec2| town.fields.iter().any(|field| field.slab().grown(8.0).holds(*at));
-            let track = town.houses.iter().find(|house| house.id == walker.to).and_then(House::track);
-            let count = walker.way.len();
-            let on = |at: &Vec2| {
-                on(at) || walker.errand == Errand::Farm && inside(at) || track.is_some_and(|track| track.grown(8.0).holds(*at))
-            };
-            if count > 2 && !walker.way[1..count - 1].iter().all(on) {
+            // The roads one goes by, and not the doorsteps, the track or the field at the ends.
+            if !walker.road.iter().all(|(at, _)| on(at)) {
                 return false;
             }
             if walker.errand == Errand::Cart && !stands(walker.to) {
@@ -563,7 +583,8 @@ impl People {
             }
             if walker.to != 0 && !stands(walker.to) && !walker.back {
                 walker.turn_back();
-                walker.stays = 0;
+                // The step after the one in which who has arrived turns back.
+                walker.stays = TURNS - 1;
             }
             true
         });
