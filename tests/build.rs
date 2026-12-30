@@ -3,8 +3,12 @@
 
 use engine::prelude::*;
 use inkstead::build::Tool;
+use inkstead::needs::Building;
 use inkstead::roads::{Refusal, RoadSize};
-use inkstead::{CANVAS, Event, Tuning, World, menu};
+use inkstead::homes::Kind;
+use inkstead::site::Unfit;
+use inkstead::town::{GROWING, House};
+use inkstead::{CANVAS, Event, Tuning, World, ledger, menu};
 
 fn play(script: &str) -> (World, Vec<Event>) {
     let script = Script::parse_for::<World>(script).unwrap_or_else(|error| panic!("{script}: {error:?}"));
@@ -272,4 +276,141 @@ fn a_curved_road_is_not_refused_for_its_chord() {
 
 fn laid_none(events: &[Event]) -> bool {
     laid(events).is_empty()
+}
+
+fn tagged(world: &World, tag: &'static str) -> usize {
+    let mut list = DrawList::new();
+    world.draw(&mut list);
+    list.tagged(tag).count()
+}
+
+#[test]
+fn a_well_is_placed_by_a_click_and_removed_by_another() {
+    let spot = at(-40.0, 95.0);
+    let (world, events) = play(&format!("well wait@{spot}:2 mouse_left@{spot}:2 wait@{spot}:60"));
+    let placed = |event: &Event| matches!(event, Event::Placed { building: Building::Well, .. });
+    assert_eq!(events.iter().filter(|event| placed(event)).count(), 1, "{events:?}");
+    assert_eq!(world.town.placed(Building::Well), 1);
+    // It is still in hand, and another does not go on the first.
+    assert_eq!(world.build.tool, Some(Tool::Place(Building::Well)));
+    let script = format!("well wait@{spot}:2 mouse_left@{spot}:2 wait@{spot}:9 mouse_left@{spot}:2 wait@{spot}:2");
+    let (world, events) = play(&script);
+    assert!(events.contains(&Event::NotPlaced { why: Unfit::Taken }), "{events:?}");
+    assert_eq!(world.town.placed(Building::Well), 1);
+
+    let (world, _) = play(&format!("{script} remove wait@{spot}:2 mouse_left@{spot}:2"));
+    assert_eq!((world.town.placed(Building::Well), world.town.roads.len()), (0, 1));
+}
+
+#[test]
+fn a_building_not_earned_is_refused() {
+    let spot = at(-40.0, 95.0);
+    let (world, events) = play(&format!("chapel wait@{spot}:2 mouse_left@{spot}:2 wait@{spot}:2"));
+    assert!(events.contains(&Event::NotPlaced { why: Unfit::NotEarned }), "{events:?}");
+    assert!(world.build.unfit.is_some() && world.town.placed(Building::Chapel) == 0);
+}
+
+/// A drop over every house while there is no water, and none once it comes.
+#[test]
+fn the_page_marks_the_houses_that_lack_water() {
+    let (world, _) = play("wait:2");
+    let homes = world.town.houses.len();
+    assert_eq!(tagged(&world, "mark"), homes * 2, "a round of paper and its rim each");
+    assert!(tagged(&world, "ledger") > 0 && tagged(&world, "advice") > 0);
+    let spot = at(-40.0, 95.0);
+    let (world, _) = play(&format!("well wait@{spot}:2 mouse_left@{spot}:2 wait@{spot}:90 mouse_right@{spot} wait:2"));
+    assert_eq!(tagged(&world, "mark"), 0);
+}
+
+/// What is pointed at is what is seen there, not the ground behind it.
+#[test]
+fn a_roof_is_the_building_it_is_on() {
+    let mut world = World::new(1, Tuning::default());
+    world.town.houses.clear();
+    let house = |id, kind: Kind, at| House { age: GROWING, ..House::new(id, kind, at) };
+    world.town.houses.push(house(900, Kind::Guildhall, vec2(0.0, 300.0)));
+    world.town.houses.push(house(901, Kind::Windmill, vec2(-700.0, 300.0)));
+    let camera = world.view.camera(&world.tuning);
+    let on = |place: Vec3| {
+        let pixel = camera.project(place, CANVAS).expect("it is in view");
+        let ground = world.view.ground_at(&world.tuning, (pixel.x as i32, pixel.y as i32)).expect("the green");
+        world.town.seen(camera.from, ground, false)
+    };
+    for high in [2.0, 150.0, 280.0, 400.0] {
+        assert_eq!(on(vec3(0.0, 300.0, high)), Some(900), "{high} up the guildhall");
+    }
+    assert_eq!(on(vec3(-700.0, 450.0, 250.0)), Some(901));
+    assert_eq!(on(vec3(300.0, 300.0, 0.0)), None);
+    // Over its field, which is low.
+    assert_eq!(on(vec3(-700.0, 180.0, 300.0)), None);
+}
+
+/// A tall building under the pointer keeps the road behind it.
+#[test]
+fn a_click_on_a_building_removes_it_and_not_the_road_behind() {
+    let mut world = World::new(1, Tuning::default());
+    let hall = House { age: GROWING, ..House::new(900, Kind::Guildhall, vec2(0.0, 250.0)) };
+    world.town.houses = vec![hall];
+    let camera = world.view.camera(&world.tuning);
+    let pixel = camera.project(vec3(0.0, 250.0, 330.0), CANVAS).expect("its roof is in view");
+    let ground = world.view.ground_at(&world.tuning, (pixel.x as i32, pixel.y as i32));
+    world.build.tool = Some(Tool::TakeUp);
+    let input = Input { pointer: Some((pixel.x as i32, pixel.y as i32)), mouse_left: true, ..Input::NONE };
+    let mut events = Vec::new();
+    world.step(&input, &mut events);
+    assert_eq!(events.iter().filter(|event| matches!(event, Event::RoadTakenUp { .. })).count(), 0, "{ground:?}");
+    assert!(events.contains(&Event::HouseGone { id: 900 }), "{events:?}");
+}
+
+/// The panel in the corner is no ground, and neither is the line under it.
+#[test]
+fn a_click_on_what_is_told_does_nothing_to_the_town() {
+    let (world, _) = play("wait:1");
+    for at in ["20,14", "60,14", "30,33"] {
+        for tool in ["well", "remove", "lane"] {
+            let (after, events) = play(&format!("{tool} mouse_left@{at}:2 wait@{at}:2"));
+            assert!(after.build.hover.is_none(), "{tool} at {at}");
+            assert_eq!(after.town.houses.len(), world.town.houses.len(), "{events:?}");
+        }
+    }
+}
+
+/// What goes is told by its name.
+#[test]
+fn what_will_go_is_named() {
+    let house = |kind: Kind| House::new(1, kind, Vec2::ZERO);
+    let told = |kinds: &[Kind]| ledger::will_go(kinds.iter().map(|&kind| house(kind)).collect::<Vec<_>>().iter());
+    assert_eq!(told(&[]), None);
+    assert_eq!(told(&[Kind::Cottage]).as_deref(), Some("a house will go"));
+    assert_eq!(told(&[Kind::Well]).as_deref(), Some("a well will go"));
+    let all = [Kind::Cottage, Kind::Well, Kind::Barn, Kind::Guildhall, Kind::Well];
+    assert_eq!(told(&all).as_deref(), Some("2 wells, a guildhall and 2 houses will go"));
+}
+
+/// A building just placed is not covered by the refusal of a second one there.
+#[test]
+fn a_building_just_placed_is_shown_as_it_is() {
+    let spot = at(-40.0, 95.0);
+    let placed = format!("well wait@{spot}:2 mouse_left@{spot}:2 wait@{spot}:9");
+    let shown = |script: &str| {
+        let (world, _) = play(script);
+        world.build.shown_site(&world.town, &world.tuning).is_some()
+    };
+    assert!(!shown(&placed));
+    let away = at(160.0, 95.0);
+    assert!(shown(&format!("{placed} wait@{away}:2")));
+}
+
+/// Every word about a house and a building, at the least once and none too long.
+#[test]
+fn what_is_under_the_pointer_is_told() {
+    let spot = at(-40.0, 95.0);
+    let (world, _) = play(&format!("well wait@{spot}:2 mouse_left@{spot}:2 wait@{spot}:90 mouse_right@{spot} wait@{spot}:3"));
+    let house = ledger::looked_at(&world).expect("the well is under the pointer");
+    assert!(ledger::about(house, &world).starts_with("Well: water for "), "{}", ledger::about(house, &world));
+    assert!(tagged(&world, "slip") > 0);
+    for house in &world.town.houses {
+        let words = ledger::about(house, &world);
+        assert!(!words.is_empty() && words_width(&words, 11.0) < 300.0, "{words}");
+    }
 }

@@ -1,10 +1,12 @@
 //! Inkstead: a medieval town drawn as a page of an illuminated manuscript. The player
-//! draws roads of three sizes and houses come by themselves beside them. What the
-//! game is to be is `docs/idea.md`.
+//! draws roads of three sizes and houses come by themselves beside them. Their families
+//! need water, bread and work, from buildings the player places, as far as they walk
+//! along the roads. What the game is to be is `docs/idea.md`.
 //!
-//! What stands is `town.rs` and its roads `roads.rs`, plain data in the state; the
-//! player's hand is `build.rs`; and how it is all seen `view.rs`, `road_view.rs` and
-//! `menu.rs`, which change nothing.
+//! What stands is `town.rs` and its roads `roads.rs`, plain data in the state; what
+//! reaches whom `needs.rs`; the player's hand `build.rs`, and where a building would
+//! stand `site.rs`; and how it is all seen `view.rs`, `road_view.rs`, `menu.rs` and
+//! `ledger.rs`, which change nothing.
 //! Its tuning is `tuning.toml`, its asset files are in `assets/`, and its tests in
 //! `tests/`. `cargo sim` runs it headless; `cargo play` opens its window.
 
@@ -13,10 +15,13 @@ pub mod curve;
 pub mod ground;
 pub mod homes;
 pub mod house_view;
+pub mod ledger;
 pub mod menu;
+pub mod needs;
 pub mod road_view;
 pub mod roads;
 pub mod shapes;
+pub mod site;
 pub mod town;
 pub mod view;
 
@@ -24,8 +29,10 @@ use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use build::Build;
+use needs::{Building, ServiceTuning};
 use roads::{Refusal, RoadSize};
 use homes::Kind;
+use site::Unfit;
 use town::Town;
 use view::View;
 
@@ -40,6 +47,7 @@ pub const LAND: f32 = 2200.0;
 pub struct RoadTuning {
     pub width: f32,
     pub gap: f32,
+    pub pace: f32,
 }
 
 /// The numbers a person tunes while watching.
@@ -60,9 +68,37 @@ pub struct Tuning {
     pub whole_leaves: f32,
     pub shadow_steps: i32,
     pub house_every: f32,
+    pub needs: bool,
+    pub patience: f32,
+    pub come_after: f32,
+    pub leave_after: f32,
+    pub fall_after: f32,
+    /// The seconds the last family of a house with water stays without bread or work.
+    pub hold_out: f32,
+    /// The families from which no house stays lived in without bread, and without work.
+    pub village_at: u32,
+    pub town_at: u32,
+    pub rise_after: f32,
     pub path: RoadTuning,
     pub lane: RoadTuning,
     pub street: RoadTuning,
+    pub well: ServiceTuning,
+    pub mill: ServiceTuning,
+    pub market: ServiceTuning,
+    pub chapel: ServiceTuning,
+    pub guildhall: ServiceTuning,
+}
+
+impl Tuning {
+    pub fn building(&self, building: Building) -> &ServiceTuning {
+        match building {
+            Building::Well => &self.well,
+            Building::Mill => &self.mill,
+            Building::Market => &self.market,
+            Building::Chapel => &self.chapel,
+            Building::Guildhall => &self.guildhall,
+        }
+    }
 }
 
 impl Default for Tuning {
@@ -85,6 +121,13 @@ pub enum Event {
     RoadTakenUp { id: u32 },
     HouseBegun { id: u32, kind: Kind },
     HouseGone { id: u32 },
+    /// It is a village or a town from now on, and wants more.
+    TownGrew { rank: needs::Rank },
+    HouseRaised { id: u32, floors: u8 },
+    FamilyCame { house: u32 },
+    FamilyLeft { house: u32 },
+    Placed { id: u32, building: Building },
+    NotPlaced { why: Unfit },
 }
 
 /// The whole state of the game.
@@ -128,8 +171,13 @@ impl Game for World {
         Action::new("footpath", "Footpath").key(Bind::Digit1),
         Action::new("lane", "Lane").key(Bind::Digit2),
         Action::new("high_street", "High street").key(Bind::Digit3),
-        Action::new("remove", "Remove a road").key(Bind::Digit4),
+        Action::new("remove", "Remove").key(Bind::Digit4),
         Action::new("curved", "Curved roads").key(Bind::C),
+        Action::new("well", "Well").key(Bind::Digit5),
+        Action::new("mill", "Mill").key(Bind::Digit6),
+        Action::new("market", "Market").key(Bind::Digit7),
+        Action::new("chapel", "Chapel").key(Bind::Digit8),
+        Action::new("guildhall", "Guildhall").key(Bind::Digit9),
     ];
 
     /// Every file in `assets/`, by its path from that folder, embedded with
@@ -156,6 +204,10 @@ impl Game for World {
             bytes: include_bytes!("../assets/cottage.mesh"),
         },
         AssetFile {
+            name: "field.mesh",
+            bytes: include_bytes!("../assets/field.mesh"),
+        },
+        AssetFile {
             name: "ground.mesh",
             bytes: include_bytes!("../assets/ground.mesh"),
         },
@@ -174,6 +226,10 @@ impl Game for World {
         AssetFile {
             name: "kit_walls.mesh",
             bytes: include_bytes!("../assets/kit_walls.mesh"),
+        },
+        AssetFile {
+            name: "market.mesh",
+            bytes: include_bytes!("../assets/market.mesh"),
         },
         AssetFile {
             name: "shop.mesh",
@@ -198,6 +254,10 @@ impl Game for World {
         AssetFile {
             name: "tree.mesh",
             bytes: include_bytes!("../assets/tree.mesh"),
+        },
+        AssetFile {
+            name: "well.mesh",
+            bytes: include_bytes!("../assets/well.mesh"),
         },
         AssetFile {
             name: "windmill.mesh",
@@ -230,8 +290,12 @@ impl Game for World {
         let tuning = &self.tuning;
         // The pointer is on the frame the player saw, drawn before the view moves.
         let hover = input.pointer.and_then(|pixel| self.view.ground_at(tuning, pixel));
+        let eye = self.view.camera(tuning).from;
+        // What removes looks past the homes, which it does not take.
+        let taking = self.build.tool == Some(build::Tool::TakeUp);
+        let over = hover.and_then(|to| self.town.seen(eye, to, taking));
         let on = (&mut self.town, tuning);
-        self.build.step(input, &self.prev, hover, on, events);
+        self.build.step(input, &self.prev, (hover, over), on, events);
         self.town.step(tuning, &mut self.rng, events);
         self.prev = *input;
 

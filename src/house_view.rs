@@ -58,9 +58,15 @@ pub fn parts(kind: Kind, id: u32) -> Vec<Part> {
         Kind::Shop => whole("shop"),
         Kind::Cottage => whole("cottage"),
         Kind::Barn => whole("barn"),
-        Kind::Windmill => vec![put("windmill", Vec3::ZERO), put("sails", HUB)],
+        // The mill by the road, and its field behind it.
+        Kind::Windmill => {
+            let mill = vec3(0.0, 150.0, 0.0);
+            vec![put("field", vec3(0.0, -121.0, 0.0)), put("windmill", mill), put("sails", mill + HUB)]
+        }
         Kind::Chapel => whole("chapel"),
         Kind::Guildhall => whole("guildhall"),
+        Kind::Well => whole("well"),
+        Kind::Market => whole("market"),
     }
 }
 
@@ -432,10 +438,14 @@ enum Way {
 }
 
 pub fn draw(town: &Town, d: &mut DrawList) {
+    draw_houses(&town.houses, town.wind, d);
+}
+
+pub fn draw_houses(houses: &[House], wind: f32, d: &mut DrawList) {
     // Where each mesh is: its place, its turn, its scale and its house.
     type Places = Vec<(Vec3, Turn3, f32, u32)>;
     let mut all: BTreeMap<(Way, &'static str), Places> = BTreeMap::new();
-    for house in &town.houses {
+    for house in houses {
         let size = size_of(house);
         // The buildings that are always the same lean in their own shapes.
         let lean = if matches!(house.kind, Kind::Home(_)) { 0.012 } else { 0.0 };
@@ -451,7 +461,7 @@ pub fn draw(town: &Town, d: &mut DrawList) {
             let at = foot + stands.apply(part.at) * size;
             let mut turn = stands * part.turn;
             if part.shape == "sails" {
-                let round = town.wind + chance(house.id, 3) * PI;
+                let round = wind + chance(house.id, 3) * PI;
                 turn = turn * Turn3::about(vec3(0.0, 1.0, 0.0), round);
             }
             let mut add = |way: Way, meshes: &[&'static str], turn: Turn3| {

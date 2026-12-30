@@ -72,6 +72,8 @@ pub struct Home {
     pub width: u8,
     /// 1 to 3.
     pub floors: u8,
+    /// The floors it has when the town has done well by it.
+    pub most: u8,
     pub shape: Shape,
     pub cover: Cover,
     /// Which of the ground floors it has, 0 to 5: plaster, stone, a shop, a gate, timber
@@ -107,9 +109,12 @@ pub enum Kind {
     Shop,
     Cottage,
     Barn,
+    /// With its field behind it.
     Windmill,
     Chapel,
     Guildhall,
+    Well,
+    Market,
 }
 
 /// One of `of`, each by its share.
@@ -139,19 +144,19 @@ impl Home {
         // Out in the fields a home is as often a narrower one with a lean-to.
         let leans = widest > 0 && rng.chance(by(room.size, 0.55, 0.3, 0.08));
         let width = widest - usize::from(leans);
-        let floors = match width {
-            0 => one(&by(room.size, [(1, 2), (2, 3), (3, 0)], [(1, 0), (2, 4), (3, 2)], [(1, 0), (2, 3), (3, 5)]), rng),
-            1 => one(&by(room.size, [(1, 4), (2, 2), (3, 0)], [(1, 1), (2, 5), (3, 1)], [(1, 0), (2, 4), (3, 3)]), rng),
-            _ => one(&by(room.size, [(1, 5), (2, 1), (3, 0)], [(1, 2), (2, 4), (3, 0)], [(1, 0), (2, 5), (3, 2)]), rng),
+        let most = match width {
+            0 => one(&by(room.size, [(1, 2), (2, 3), (3, 0)], [(1, 0), (2, 3), (3, 4)], [(1, 0), (2, 1), (3, 7)]), rng),
+            1 => one(&by(room.size, [(1, 4), (2, 2), (3, 0)], [(1, 1), (2, 3), (3, 4)], [(1, 0), (2, 2), (3, 6)]), rng),
+            _ => one(&by(room.size, [(1, 5), (2, 1), (3, 0)], [(1, 2), (2, 3), (3, 2)], [(1, 0), (2, 3), (3, 5)]), rng),
         };
-        let shape = match (width, floors) {
+        let shape = match (width, most) {
             (0, _) => one(&[(Shape::Gable, 3), (Shape::Side, 1)], rng),
             (_, 3) => one(&[(Shape::Side, 1), (Shape::Gable, 1)], rng),
             (1, _) => one(&[(Shape::Side, 3), (Shape::Gable, 3), (Shape::Hip, 1)], rng),
             _ => one(&[(Shape::Side, 4), (Shape::Gable, 1), (Shape::Hip, 2)], rng),
         };
-        // Straw is for low houses.
-        let straw = u32::from(floors < 3) * by(room.size, 3, 2, 0);
+        // Straw is for low houses, and this is of what it is to be.
+        let straw = u32::from(most < 3) * by(room.size, 3, 2, 0);
         let cover = one(
             &[
                 (Cover::Tile, by(room.size, 2, 3, 4)),
@@ -167,10 +172,10 @@ impl Home {
             &[
                 (0, 3),
                 (1, 2),
-                (2, by(room.size, 0, 2, 5) * u32::from(floors > 1)),
+                (2, by(room.size, 0, 2, 5) * u32::from(most > 1)),
                 (3, by(room.size, 1, 2, 1)),
                 // An eave would hide the hood over its door.
-                (4, 2 * u32::from(floors > 1 || gable)),
+                (4, 2 * u32::from(most > 1 || gable)),
                 (5, by(room.size, 0, 2, 3)),
             ],
             rng,
@@ -182,12 +187,17 @@ impl Home {
             let of = [share(0, 3), share(1, 3), share(2, 3), share(3, lozenges), share(4, 2), share(5, 3)];
             one(&of, rng)
         };
-        let first = upper(9, floors == 2);
+        // It is the top one until the house is raised.
+        let first = upper(9, true);
         let uppers = [first, upper(first, true)];
         let side = if rng.chance(0.5) { Side::Left } else { Side::Right };
+        // It begins low: a street's with two floors, and so one with a shop, or whose
+        // hood over its door an eave would hide.
+        let tall = room.size == RoadSize::Street || ground == 2 || ground == 4 && !gable;
         Home {
             width: width as u8,
-            floors,
+            floors: most.min(if tall { 2 } else { 1 }),
+            most,
             shape,
             cover,
             ground,
@@ -243,7 +253,26 @@ impl Kind {
             Kind::Tiled => vec2(121.0, 112.0),
             Kind::Slated => vec2(110.0, 121.0),
             Kind::Townhouse => vec2(88.5, 120.5),
+            Kind::Windmill => vec2(200.0, 271.0),
+            Kind::Well => vec2(56.0, 56.0),
+            Kind::Market => vec2(145.0, 125.0),
             _ => vec2(129.0, 121.0),
+        }
+    }
+
+    /// Whether it feeds its families itself.
+    pub fn has_garden(self) -> bool {
+        self == Kind::Cottage
+    }
+
+    /// The most families that live in it.
+    pub fn room(self) -> u32 {
+        match self {
+            Kind::Home(home) => 1 + u32::from(home.floors) + u32::from(home.width == 2 && home.floors > 1),
+            Kind::Cottage => 2,
+            Kind::Tiled | Kind::Slated | Kind::Thatched | Kind::Shop => 3,
+            Kind::Townhouse => 4,
+            Kind::Barn | Kind::Windmill | Kind::Chapel | Kind::Guildhall | Kind::Well | Kind::Market => 0,
         }
     }
 
@@ -257,7 +286,26 @@ impl Kind {
             Kind::Townhouse => 410.0,
             Kind::Chapel => 470.0,
             Kind::Guildhall => 490.0,
+            Kind::Well => 160.0,
+            Kind::Market => 310.0,
             Kind::Tiled | Kind::Slated | Kind::Thatched | Kind::Shop => 360.0,
+        }
+    }
+
+    /// Boxes about what is seen of it, for the pointer: the middle and half of each on
+    /// the ground, and its top. The roof's is narrower.
+    pub fn bulk(self) -> [(Vec2, Vec2, f32); 2] {
+        let (half, high) = (self.half(), self.high());
+        match self {
+            Kind::Windmill => {
+                let mill = vec2(0.0, 150.0);
+                [(Vec2::ZERO, half, 30.0), (mill, vec2(85.0, 85.0), 330.0)]
+            }
+            Kind::Home(home) => [
+                (Vec2::ZERO, half, home.eave()),
+                (home.body(), vec2(half.x.min(FRONTS[usize::from(home.width)] / 2.0) * 0.7, DEEP * 0.35), high * 0.92),
+            ],
+            _ => [(Vec2::ZERO, half * 0.95, high * 0.6), (Vec2::ZERO, half * 0.6, high * 0.92)],
         }
     }
 
@@ -269,24 +317,9 @@ impl Kind {
         }
     }
 
-    /// The great building that is due in such a town, if the room is enough for it.
-    pub fn great(room: &Room, houses: usize, count: impl Fn(Kind) -> usize) -> Option<Kind> {
-        let due = |kind: Kind, first: usize, every: usize| {
-            houses >= first && count(kind) <= (houses - first) / every
-        };
-        let any = room.wide > FRONTS[2] - 0.5;
-        if any && room.size == RoadSize::Street && due(Kind::Guildhall, 14, 60) {
-            return Some(Kind::Guildhall);
-        }
-        (any && room.size != RoadSize::Path && due(Kind::Chapel, 22, 50)).then_some(Kind::Chapel)
-    }
-
     /// One for the room there is, in a town of `houses` houses that has `count` of a
-    /// kind. The great ones come when the town has grown to them.
+    /// kind.
     pub fn choose(room: &Room, houses: usize, count: impl Fn(Kind) -> usize, rng: &mut Rng) -> Kind {
-        if let Some(great) = Kind::great(room, houses, &count) {
-            return great;
-        }
         let any = room.wide > FRONTS[2] - 0.5;
         let due = |kind: Kind, first: usize, every: usize| {
             houses >= first && count(kind) <= (houses - first) / every
@@ -310,7 +343,6 @@ impl Kind {
                 of(Kind::Shop, [0, 2, 4]),
                 of(Kind::Cottage, [5, 1, 0]),
                 now_and_then(Kind::Barn, 3, 9, 4),
-                now_and_then(Kind::Windmill, 8, 16, 6),
             ],
             rng,
         )

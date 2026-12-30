@@ -1,0 +1,268 @@
+//! What the page tells of the town: how many families there are and what they lack, the
+//! one thing worth hearing now, the marks over houses that lack something, and what is
+//! under the pointer. It changes nothing.
+
+use engine::prelude::*;
+
+use crate::build::Tool;
+use crate::homes::Kind;
+use crate::menu::{CARD_PAPER, paper_slip, rim};
+use crate::needs::{Building, Count, Need, Rank, supply};
+use crate::town::{GROWING, House, Town};
+use crate::view::{KEYS, WORDS};
+use crate::{CANVAS, Tuning, World};
+
+/// The color a need is told by, everywhere.
+pub const fn color(need: Need) -> Color {
+    match need {
+        Need::Water => Color::hex(0x2f_5f_9e),
+        Need::Bread => Color::hex(0xa8_6a_14),
+        Need::Work => Color::hex(0x4d_6b_2c),
+        Need::Chapel => Color::hex(0x74_3a_78),
+    }
+}
+
+/// A need's sign within `r` of a place: a drop, a loaf, a hammer or a cross.
+pub fn sign(need: Need, at: Vec2, r: f32, ink: Color, d: &mut DrawList) {
+    let of = |points: &[(f32, f32)]| -> Vec<Vec2> {
+        points.iter().map(|&(x, y)| at + vec2(x, y) * r).collect()
+    };
+    match need {
+        Need::Water => {
+            let drop = [
+                (0.0, -1.0), (0.3, -0.45), (0.58, 0.05), (0.62, 0.4), (0.4, 0.76), (0.0, 0.9),
+                (-0.4, 0.76), (-0.62, 0.4), (-0.58, 0.05), (-0.3, -0.45),
+            ];
+            d.polygon(&of(&drop), ink).tag("sign", 0);
+        }
+        Need::Bread => {
+            let loaf = [
+                (-0.95, 0.35), (-0.9, -0.1), (-0.55, -0.45), (0.0, -0.58), (0.55, -0.45),
+                (0.9, -0.1), (0.95, 0.35), (0.75, 0.5), (-0.75, 0.5),
+            ];
+            d.polygon(&of(&loaf), ink).tag("sign", 0);
+            for x in [-0.42, 0.0, 0.42] {
+                d.stroke(&of(&[(x - 0.1, -0.32), (x + 0.1, 0.08)]), 0.16 * r, CARD_PAPER).tag("sign", 0);
+            }
+        }
+        Need::Work => {
+            d.stroke(&of(&[(-0.62, 0.82), (0.3, -0.25)]), 0.3 * r, ink).tag("sign", 0);
+            let head = [(-0.18, -0.62), (0.12, -0.92), (0.92, -0.12), (0.62, 0.18)];
+            d.polygon(&of(&head), ink).tag("sign", 0);
+        }
+        Need::Chapel => {
+            d.stroke(&of(&[(0.0, -0.95), (0.0, 0.95)]), 0.32 * r, ink).tag("sign", 0);
+            d.stroke(&of(&[(-0.6, -0.32), (0.6, -0.32)]), 0.32 * r, ink).tag("sign", 0);
+        }
+    }
+}
+
+/// A round of paper with a sign on it.
+fn mark(need: Need, at: Vec2, r: f32, edge: Color, d: &mut DrawList) {
+    let round = |r: f32| -> Vec<Vec2> {
+        (0..14).map(|k| at + Vec2::from_angle(k as f32 / 14.0 * std::f32::consts::TAU) * r).collect()
+    };
+    d.polygon(&round(r), edge).tag("mark", need as u32);
+    d.polygon(&round(r - 1.0), CARD_PAPER).tag("mark", need as u32);
+    sign(need, at, r * 0.62, color(need), d);
+}
+
+/// The marks over houses: what one will empty for the lack of, always, and with a building in
+/// hand what it gives, over those that lack it and more so over those that would get it.
+pub fn marks(world: &World, camera: &Camera3, gains: &[u32], d: &mut DrawList) {
+    if !world.tuning.needs {
+        return;
+    }
+    let asked = match world.build.tool {
+        Some(Tool::Place(building)) => Some(building.gives()),
+        _ => None,
+    };
+    if let Some(need) = asked {
+        free_ground(world, need, camera, d);
+    }
+    let r = 8.0 - 3.0 * world.view.zoom;
+    let wants = world.town.rank.wants();
+    for house in &world.town.houses {
+        if house.kind.room() == 0 || house.age < GROWING {
+            continue;
+        }
+        let gains = gains.contains(&house.id);
+        let need = match asked {
+            Some(Need::Chapel) if !gains && !house.wants_chapel() => continue,
+            Some(need) if gains || !house.met.has(need) && house.families > 0 => need,
+            _ => match Need::ALL.into_iter().find(|&need| wants.has(need) && !house.met.has(need)) {
+                Some(need) => need,
+                None => continue,
+            },
+        };
+        let top = house.at.at_height(house.kind.high() * house.scale + 30.0);
+        let Some(at) = camera.project(top, CANVAS) else {
+            continue;
+        };
+        if at.x < -20.0 || at.x > CANVAS.0 as f32 + 20.0 || at.y < -20.0 || at.y > CANVAS.1 as f32 {
+            continue;
+        }
+        if gains {
+            mark(need, at, r + 2.0, color(need), d);
+        } else {
+            mark(need, at, r, KEYS, d);
+        }
+    }
+}
+
+/// Where the ground is free that wants what the building in hand gives.
+fn free_ground(world: &World, need: Need, camera: &Camera3, d: &mut DrawList) {
+    if world.town.barren != Some(need) {
+        return;
+    }
+    for &(at, _) in &world.town.wanting {
+        let Some(at) = camera.project(at.at_height(20.0), CANVAS) else {
+            continue;
+        };
+        if at.x > -10.0 && at.x < CANVAS.0 as f32 + 10.0 && at.y > 0.0 && at.y < CANVAS.1 as f32 {
+            sign(need, at, 5.5, color(need), d);
+        }
+    }
+}
+
+/// The size of its words, and its corner on the canvas.
+const SIZE: f32 = 11.0;
+const CORNER: Vec2 = vec2(6.0, 6.0);
+
+/// What is told of each need: how many have it, and whether that is too few.
+fn parts(town: &Town, count: &Count) -> Vec<(Need, String, bool)> {
+    (Need::ALL.into_iter())
+        .filter(|&need| need != Need::Chapel || town.placed(Building::Chapel) > 0)
+        .map(|need| {
+            let met = count.met[need as usize];
+            // Nobody has to have a chapel.
+            (need, format!("{met}"), met < count.families && need != Need::Chapel)
+        })
+        .collect()
+}
+
+fn panel(families: &str, parts: &[(Need, String, bool)]) -> Rect {
+    let wide = |words: &str| words_width(words, SIZE);
+    let of_parts: f32 = parts.iter().map(|(_, words, _)| 16.0 + wide(words) + 9.0).sum();
+    let long = 7.0 + bold_width(families, SIZE) + 4.0 + wide(LABEL) + 12.0 + of_parts;
+    Rect::new(CORNER.x, CORNER.y, long, 17.0)
+}
+
+const LABEL: &str = "families";
+
+fn told(rank: Rank, count: &Count) -> String {
+    format!("{}: {}", rank.name(), count.families)
+}
+
+/// Where the advice ends.
+const ADVICE_FOOT: f32 = 41.0;
+
+/// Whether a pixel is on what is told in the corner and not on the ground.
+pub fn covers(town: &Town, tuning: &Tuning, pixel: (i32, i32)) -> bool {
+    let at = vec2(pixel.0 as f32 + 0.5, pixel.1 as f32 + 0.5);
+    if !tuning.needs || at.y > ADVICE_FOOT {
+        return false;
+    }
+    let count = town.count();
+    let panel = panel(&told(town.rank, &count), &parts(town, &count));
+    let advice = town.advice(tuning).map(|(words, _)| {
+        let wide = words_width(&words, SIZE) + 10.0;
+        Rect::new(CORNER.x, panel.y + panel.h, wide, ADVICE_FOOT - panel.y - panel.h)
+    });
+    panel.contains(at) || advice.is_some_and(|advice| advice.contains(at))
+}
+
+/// The families, how many of them have each need met, and what to hear now.
+pub fn draw(world: &World, d: &mut DrawList) {
+    if !world.tuning.needs {
+        return;
+    }
+    let count = world.town.count();
+    let families = told(world.town.rank, &count);
+    let parts = parts(&world.town, &count);
+    let panel = panel(&families, &parts);
+    d.rect(panel, CARD_PAPER).tag("ledger", 0);
+    rim(panel, 1.0, WORDS, d);
+    let mut at = vec2(panel.x + 7.0, panel.y + 3.0);
+    d.bold_words(at, &families, SIZE, WORDS);
+    at.x += bold_width(&families, SIZE) + 4.0;
+    d.words(at, LABEL, SIZE, WORDS);
+    at.x += words_width(LABEL, SIZE) + 12.0;
+    for (need, words, lacks) in &parts {
+        sign(*need, at + vec2(5.0, 5.5), 5.5, color(*need), d);
+        at.x += 16.0;
+        d.words(at, words, SIZE, if *lacks { KEYS } else { WORDS });
+        at.x += words_width(words, SIZE) + 9.0;
+    }
+    if let Some((words, urgent)) = world.town.advice(&world.tuning) {
+        let foot = vec2(CORNER.x + words_width(&words, SIZE) / 2.0 + 5.0, ADVICE_FOOT);
+        paper_slip("advice", foot, &words, if urgent { KEYS } else { WORDS }, d);
+    }
+}
+
+/// The house or the building under the pointer, with no tool in hand.
+pub fn looked_at(world: &World) -> Option<&House> {
+    let over = world.build.over.filter(|_| world.build.tool.is_none() && world.tuning.needs)?;
+    world.town.houses.iter().find(|house| house.id == over)
+}
+
+/// That houses and buildings will go, each building by its name.
+pub fn will_go<'a>(gone: impl Iterator<Item = &'a House>) -> Option<String> {
+    let mut counts = [0; Building::ALL.len()];
+    let mut homes = 0;
+    for house in gone {
+        match Building::ALL.iter().position(|&building| building.kind() == house.kind) {
+            Some(place) => counts[place] += 1,
+            None => homes += 1,
+        }
+    }
+    let names = Building::ALL.iter().map(|&building| Tool::Place(building).title().to_lowercase());
+    let words: Vec<String> = (names.zip(counts))
+        .chain([("house".to_string(), homes)])
+        .filter(|&(_, count)| count > 0)
+        .map(|(name, count)| if count == 1 { format!("a {name}") } else { format!("{count} {name}s") })
+        .collect();
+    let (last, others) = words.split_last()?;
+    let all = if others.is_empty() { last.clone() } else { format!("{} and {last}", others.join(", ")) };
+    Some(format!("{all} will go"))
+}
+
+/// What is told of it.
+pub fn about(house: &House, world: &World) -> String {
+    let (town, tuning) = (&world.town, &world.tuning);
+    if let Some(building) = Building::of(house.kind) {
+        let title = Tool::Place(building).title();
+        let serves = tuning.building(building).serves;
+        if building == Building::Chapel {
+            return format!("{title}: houses in reach grow to three floors");
+        }
+        let left = supply(town, tuning).left;
+        let place = town.houses.iter().position(|other| other.id == house.id);
+        let used = serves - place.map_or(0, |k| left[k]).min(serves);
+        return format!("{title}: {} for {used} of {serves} families", building.gives().name());
+    }
+    let room = house.kind.room();
+    if room == 0 {
+        return "A barn".to_string();
+    }
+    let families = match (house.families, room) {
+        (n, _) if house.kind.has_garden() && n > 0 => format!("{n} of {room} families, fed by their garden"),
+        (0, _) => "Empty".to_string(),
+        (n, 1) => format!("{n} family"),
+        (n, _) => format!("{n} of {room} families"),
+    };
+    let next = Need::ALL.into_iter().take(3).find(|&need| !house.met.has(need));
+    let grows = matches!(house.kind, Kind::Home(home) if home.floors < home.most);
+    match next {
+        Some(need) => format!("{families}, no {}", need.name()),
+        None if house.families < room => match house.held {
+            Some(need) => format!("{families}, no {} to spare", need.name()),
+            None => format!("{families}, more to come"),
+        },
+        None if grows && matches!(house.kind, Kind::Home(home) if home.floors == 2) && !house.met.chapel => {
+            format!("{families}, would grow by a chapel")
+        }
+        None if grows => format!("{families}, soon to grow"),
+        None => families,
+    }
+}

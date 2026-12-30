@@ -7,10 +7,12 @@ use engine::prelude::*;
 use crate::build::Build;
 use crate::curve::Line;
 use crate::ground::{Slab, grown};
+use crate::needs::{Building, Walks};
 use crate::roads::{RoadSize, Way, ways};
-use crate::town::{House, Town};
+use crate::site::Site;
+use crate::town::{GROWING, House, Town};
 use crate::view::{KEYS, casing, chance, either, fill};
-use crate::{CANVAS, Tuning, World};
+use crate::{CANVAS, Tuning, World, house_view, ledger};
 
 /// How far from the middle of its line a road strays, and how long it goes one way.
 const STRAY: f32 = 4.5;
@@ -219,6 +221,35 @@ pub fn draw_outline(world: &World, camera: &Camera3, d: &mut DrawList) {
     if let Some(road) = build.doomed(town).and_then(|id| town.roads.iter().find(|road| road.id == id)) {
         outline(&around(&road.line(), road.width, road.round(&town.roads)), KEYS, camera, d);
     }
+    if let Some(house) = build.doomed_building(town) {
+        outline(&house.slab().corners(), KEYS, camera, d);
+    }
+}
+
+/// The ground a building would take, and how far along the roads people walk to it.
+pub fn draw_site(world: &World, site: &Site, camera: &Camera3, d: &mut DrawList) {
+    let [a, b, c, e] = site.house.slab().corners();
+    if site.unfit.is_some() {
+        outline(&[a, b, c, e], KEYS, camera, d);
+    } else {
+        draw_reach(world, &site.house, camera, d);
+        // No wash, which would hide the building in it.
+        trail(&[a, b, c, e, a], 1.6, SOUND_ROAD, camera, d);
+    }
+}
+
+/// How far along the roads people walk to a building.
+pub fn draw_reach(world: &World, house: &House, camera: &Camera3, d: &mut DrawList) {
+    let Some(building) = Building::of(house.kind) else {
+        return;
+    };
+    let walks = Walks::new(&world.town.roads, &world.tuning);
+    let Some(door) = walks.door(house) else {
+        return;
+    };
+    for walk in walks.within(door, world.tuning.building(building).reach) {
+        trail(&walk, 4.0, ledger::color(building.gives()).with_alpha(210), camera, d);
+    }
 }
 
 /// The points round a strip of road, whose open ends are round.
@@ -267,16 +298,22 @@ fn wash(points: &[Vec2], color: Color, camera: &Camera3, d: &mut DrawList) {
 /// them.
 fn outline(points: &[Vec2], color: Color, camera: &Camera3, d: &mut DrawList) {
     wash(points, color, camera, d);
+    let closed: Vec<Vec2> = points.iter().chain(points.first()).copied().collect();
+    trail(&closed, 1.2, color, camera, d);
+}
+
+/// A line along places on the ground, where the camera has them.
+fn trail(points: &[Vec2], wide: f32, color: Color, camera: &Camera3, d: &mut DrawList) {
     let near = |at: &Vec2| at.x.abs() < 4000.0 && at.y.abs() < 4000.0;
     let mut runs: Vec<Vec<Vec2>> = vec![Vec::new()];
-    for point in points.iter().chain(points.first()) {
+    for point in points {
         match camera.project(point.at_height(GHOST_AT), CANVAS).filter(near) {
             Some(at) => runs.last_mut().expect("begun with one").push(at),
             None => runs.push(Vec::new()),
         }
     }
     for run in runs.iter().filter(|run| run.len() > 1) {
-        d.stroke(run, 1.2, color).tag("outline", 0);
+        d.stroke(run, wide, color).tag("outline", 0);
     }
 }
 
@@ -301,6 +338,23 @@ pub fn draw_hand(world: &World, build: &Build, tuning: &Tuning, d: &mut DrawList
     }
     if let Some((at, width)) = build.start(town, tuning) {
         dot(at, width, d);
+    }
+    if let Some(site) = build.shown_site(town, tuning) {
+        if site.unfit.is_none() {
+            for house in town.houses.iter().filter(|house| site.gone.contains(&house.id)) {
+                doom(house, d);
+            }
+            let stood = House {
+                age: GROWING,
+                ..site.house
+            };
+            house_view::draw_houses(&[stood], town.wind, d);
+        } else {
+            doom(&site.house, d);
+        }
+    }
+    if let Some(house) = build.doomed_building(town) {
+        doom(house, d);
     }
     if let Some(road) = build.doomed(town).and_then(|id| town.roads.iter().find(|road| road.id == id)) {
         for house in town.left_by(road.id) {

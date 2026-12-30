@@ -6,5 +6,6 @@ mod build;
 mod curves;
 mod dependencies;
 mod homes;
+mod needs;
 mod roads;
 mod world;

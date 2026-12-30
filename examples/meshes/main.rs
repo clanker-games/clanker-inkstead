@@ -10,14 +10,17 @@ mod barn;
 mod chapel;
 mod cottage;
 mod extras;
+mod field;
 mod guildhall;
 mod houses;
 mod kit;
+mod market;
 mod parts;
 mod roofs;
 mod shop;
 mod townhouse;
 mod walls;
+mod well;
 mod windmill;
 
 use std::collections::BTreeMap;
@@ -308,6 +311,9 @@ fn main() {
         (cottage::NAME, cottage::building()),
         (barn::NAME, barn::building()),
         (windmill::NAME, windmill::building()),
+        (well::NAME, well::building()),
+        (market::NAME, market::building()),
+        (field::NAME, field::building()),
     ];
     for (name, it, stone) in plain.chain(great.map(|(name, it)| (name, it, true))) {
         let mut text = all.building(name, it, stone);

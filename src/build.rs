@@ -1,16 +1,19 @@
 //! The hand of the player: the tool taken from the build menu, the road being drawn,
 //! and what a press of the mouse does. A road is drawn from a press to where the
 //! button is let go, or by a click at each of its corners. A curved one is then bent by
-//! moving the mouse, and a click more lays it.
+//! moving the mouse, and a click more lays it. A building is placed by a click.
 
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::curve::Curve;
 use crate::ground::from_middle;
+use crate::ledger;
 use crate::menu;
+use crate::needs::Building;
 use crate::roads::{self, Plan, Refusal, RoadSize};
-use crate::town::Town;
+use crate::site::{Site, Unfit};
+use crate::town::{House, Town};
 use crate::{Event, Tuning, World};
 
 /// A place of the build menu. A new one goes in [`Tool::ALL`], where it is to stand.
@@ -19,14 +22,20 @@ use crate::{Event, Tuning, World};
 pub enum Tool {
     Road(RoadSize),
     TakeUp,
+    Place(Building),
 }
 
 impl Tool {
-    pub const ALL: [Tool; 4] = [
+    pub const ALL: [Tool; 9] = [
         Tool::Road(RoadSize::Path),
         Tool::Road(RoadSize::Lane),
         Tool::Road(RoadSize::Street),
         Tool::TakeUp,
+        Tool::Place(Building::Well),
+        Tool::Place(Building::Mill),
+        Tool::Place(Building::Market),
+        Tool::Place(Building::Chapel),
+        Tool::Place(Building::Guildhall),
     ];
 
     pub fn title(self) -> &'static str {
@@ -35,6 +44,11 @@ impl Tool {
             Tool::Road(RoadSize::Lane) => "Lane",
             Tool::Road(RoadSize::Street) => "High street",
             Tool::TakeUp => "Remove",
+            Tool::Place(Building::Well) => "Well",
+            Tool::Place(Building::Mill) => "Mill",
+            Tool::Place(Building::Market) => "Market",
+            Tool::Place(Building::Chapel) => "Chapel",
+            Tool::Place(Building::Guildhall) => "Guildhall",
         }
     }
 
@@ -45,6 +59,11 @@ impl Tool {
             Tool::Road(RoadSize::Lane) => (LANE, "{lane}"),
             Tool::Road(RoadSize::Street) => (STREET, "{high_street}"),
             Tool::TakeUp => (REMOVE, "{remove}"),
+            Tool::Place(Building::Well) => (WELL, "{well}"),
+            Tool::Place(Building::Mill) => (MILL, "{mill}"),
+            Tool::Place(Building::Market) => (MARKET, "{market}"),
+            Tool::Place(Building::Chapel) => (CHAPEL, "{chapel}"),
+            Tool::Place(Building::Guildhall) => (GUILDHALL, "{guildhall}"),
         }
     }
 }
@@ -54,12 +73,19 @@ const LANE: Act = Act::of(World::ACTIONS, "lane");
 const STREET: Act = Act::of(World::ACTIONS, "high_street");
 const REMOVE: Act = Act::of(World::ACTIONS, "remove");
 const CURVED: Act = Act::of(World::ACTIONS, "curved");
+const WELL: Act = Act::of(World::ACTIONS, "well");
+const MILL: Act = Act::of(World::ACTIONS, "mill");
+const MARKET: Act = Act::of(World::ACTIONS, "market");
+const CHAPEL: Act = Act::of(World::ACTIONS, "chapel");
+const GUILDHALL: Act = Act::of(World::ACTIONS, "guildhall");
 
 /// How far the pointer moves with the button down before it is a drag, in canvas
 /// pixels.
 const DRAG: i32 = 5;
 /// How far it moves on the ground, by a turn of the view say, before it is one.
 const DRAG_GROUND: f32 = 90.0;
+/// How far it goes on the ground from a building just placed before the next is shown.
+const REST: f32 = 40.0;
 /// The steps a refusal is told for.
 const TOLD: u32 = 110;
 
@@ -93,8 +119,14 @@ pub struct Build {
     pub curved: bool,
     /// The place on the ground under the pointer, and none over the menu.
     pub hover: Option<Vec2>,
+    /// The house or the building that is seen under the pointer.
+    pub over: Option<u32>,
+    /// Where the pointer was when a building was placed, until it goes on from there.
+    pub placed: Option<Vec2>,
     /// Why the last road was not laid, and the steps it is still told for.
     pub refused: Option<(Refusal, u32)>,
+    /// Why the last building was not placed, and the same.
+    pub unfit: Option<(Unfit, u32)>,
 }
 
 impl Build {
@@ -133,10 +165,30 @@ impl Build {
 
     /// The piece of road a press would take up.
     pub fn doomed(&self, town: &Town) -> Option<u32> {
-        let (Some(Tool::TakeUp), Some(at)) = (self.tool, self.hover) else {
+        let (Some(Tool::TakeUp), Some(at), None) = (self.tool, self.hover, self.doomed_building(town)) else {
             return None;
         };
         roads::road_at(&town.roads, at).map(|road| road.id)
+    }
+
+    /// The building a press would take away.
+    pub fn doomed_building<'a>(&self, town: &'a Town) -> Option<&'a House> {
+        let over = self.over.filter(|_| self.tool == Some(Tool::TakeUp))?;
+        town.houses.iter().find(|house| house.id == over && Building::of(house.kind).is_some())
+    }
+
+    /// The building in hand as it would be placed now.
+    pub fn site(&self, town: &Town, tuning: &Tuning) -> Option<Site> {
+        let (Some(Tool::Place(building)), Some(at)) = (self.tool, self.hover) else {
+            return None;
+        };
+        Some(town.site(building, at, tuning))
+    }
+
+    /// The same, to be shown: not over the one that was placed just now, but for one
+    /// more press there, which is told why it does nothing.
+    pub fn shown_site(&self, town: &Town, tuning: &Tuning) -> Option<Site> {
+        self.site(town, tuning).filter(|_| self.placed.is_none() || self.unfit.is_some())
     }
 
     fn take(&mut self, tool: Option<Tool>) {
@@ -146,20 +198,24 @@ impl Build {
             self.draft = None;
         }
         self.tool = tool;
+        self.placed = None;
         self.refused = None;
+        self.unfit = None;
     }
 
-    /// One step: `hover` is the ground under the pointer, as the player saw it.
+    /// One step: `hover` is the ground under the pointer and `over` the house, as the
+    /// player saw them.
     pub fn step(
         &mut self,
         input: &Input,
         prev: &Input,
-        hover: Option<Vec2>,
+        (hover, over): (Option<Vec2>, Option<u32>),
         (town, tuning): (&mut Town, &Tuning),
         events: &mut Vec<Event>,
     ) {
         let pressed = input.newly_pressed(prev);
         self.refused = self.refused.and_then(|(why, left)| Some((why, left.checked_sub(1)?)));
+        self.unfit = self.unfit.and_then(|(why, left)| Some((why, left.checked_sub(1)?)));
 
         for tool in Tool::ALL {
             if pressed.held(tool.act().0) {
@@ -177,14 +233,20 @@ impl Build {
             self.draft = self.draft.take().filter(|draft| draft.end.is_none());
         }
 
-        let over = input.pointer.and_then(menu::at);
-        let on_menu = !bending && input.pointer.is_some_and(menu::covers);
+        let card = input.pointer.and_then(menu::at);
+        // A road that is drawn goes on under what is told in the corner.
+        let drawn = self.draft.is_some();
+        let covered = |pixel| menu::covers(pixel) || !drawn && ledger::covers(town, tuning, pixel);
+        let on_menu = !bending && input.pointer.is_some_and(covered);
         // What the player saw as the button was let go.
         let shown = self.hover;
         self.hover = if on_menu { None } else { hover };
+        self.over = if on_menu { None } else { over };
+        let near = |from: Vec2| self.hover.is_some_and(|at| at.distance(from) < REST);
+        self.placed = self.placed.filter(|&from| near(from));
 
         if pressed.mouse_left && on_menu {
-            if let Some(tool) = over {
+            if let Some(tool) = card {
                 self.take((self.tool != Some(tool)).then_some(tool));
             }
             return;
@@ -204,6 +266,19 @@ impl Build {
             Some(Tool::TakeUp) if pressed.mouse_left => {
                 if let Some(id) = self.doomed(town) {
                     town.take_up(id, events);
+                } else if let Some(id) = self.doomed_building(town).map(|house| house.id) {
+                    town.take_down(id, events);
+                }
+            }
+            Some(Tool::Place(_)) if pressed.mouse_left => {
+                let Some(site) = self.site(town, tuning) else { return };
+                self.unfit = site.unfit.map(|why| (why, TOLD));
+                match site.unfit {
+                    Some(why) => events.push(Event::NotPlaced { why }),
+                    None => {
+                        town.place(&site, events);
+                        self.placed = self.hover;
+                    }
                 }
             }
             _ => {}

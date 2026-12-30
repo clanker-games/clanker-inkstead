@@ -210,6 +210,7 @@ fn a_gentle_bend_is_one_again_whatever_goes_first() {
 fn houses_stand_along_a_bend() {
     let tuning = Tuning {
         house_every: 0.0,
+        needs: false,
         ..Tuning::default()
     };
     for bend in [500.0, 1100.0, -900.0] {

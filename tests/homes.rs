@@ -8,6 +8,7 @@ use engine::prelude::*;
 use inkstead::curve::Curve;
 use inkstead::homes::{DEEP, DEEP_WING, FRONTS, Home, Kind, Room, Shape, Side};
 use inkstead::house_view::{parts, shape};
+use inkstead::needs::Building;
 use inkstead::shapes::SHAPES;
 use inkstead::roads::{RoadSize, plan_along};
 use inkstead::town::{GROWING, House, Town};
@@ -28,6 +29,14 @@ pub fn kinds() -> Vec<(Kind, u32)> {
         all.push((Kind::choose(&room, 100, |_| 0, &mut rng), id));
         all.push((Kind::choose(&room, 5, |_| 9, &mut rng), id));
     }
+    // And each home when it has grown.
+    let grown = all.iter().filter_map(|&(kind, id)| match kind {
+        Kind::Home(home) if home.floors < home.most => Some((Kind::Home(Home { floors: home.most, ..home }), id)),
+        _ => None,
+    });
+    let grown: Vec<_> = grown.collect();
+    all.extend(grown);
+    all.extend(Building::ALL.map(|building| (building.kind(), 7)));
     all
 }
 
@@ -97,7 +106,8 @@ fn a_home_goes_by_its_room() {
                 let Kind::Home(home) = kind else { continue };
                 let Home { width, floors, wing, lean_to, .. } = home;
                 assert_eq!(usize::from(width) + usize::from(lean_to.is_some()), place);
-                assert!((1..=3).contains(&floors) && !(floors == 3 && home.cover.is_straw()));
+                assert!((1..=3).contains(&home.most) && !(home.most == 3 && home.cover.is_straw()));
+                assert!((1..=home.most).contains(&floors) && floors < 3);
                 assert!(home.shape != Shape::Hip || width > 0);
                 wings += usize::from(wing);
             }
@@ -107,9 +117,10 @@ fn a_home_goes_by_its_room() {
 }
 
 #[test]
-fn a_town_has_few_great_buildings_and_many_homes() {
+fn a_town_is_mostly_homes_and_none_of_what_the_player_places() {
     let tuning = Tuning {
         house_every: 0.0,
+        needs: false,
         ..Tuning::default()
     };
     let mut rng = Rng::new(6);
@@ -128,9 +139,7 @@ fn a_town_has_few_great_buildings_and_many_homes() {
     let homes = town.houses.iter().filter(|house| matches!(house.kind, Kind::Home(_))).count();
     let all = town.houses.len();
     assert!(all > 60 && homes * 3 > all, "{homes} of {all}");
-    let great = (count(Kind::Guildhall), count(Kind::Chapel));
-    assert!(great.0 == 1 && (1..=2).contains(&great.1), "{great:?} of {all}");
-    assert!((1..=6).contains(&count(Kind::Windmill)), "{} mills", count(Kind::Windmill));
+    assert!(Building::ALL.iter().all(|building| count(building.kind()) == 0));
 }
 
 /// Else a part that lost a mesh is only missed by eye, and one no home has is taken to
@@ -171,7 +180,7 @@ fn every_mesh_of_a_house_is_in_one_shape_and_every_shape_is_in_some_house() {
 /// shadow.
 fn drawn(kind: Kind, id: u32, age: u32) -> Vec<(&'static str, f32, bool, bool)> {
     let mut town = World::new(1, Tuning::default()).town;
-    town.houses = vec![House { id, kind, at: Vec2::ZERO, facing: 0.0, scale: 1.0, age }];
+    town.houses = vec![House { age, ..House::new(id, kind, Vec2::ZERO) }];
     let mut list = DrawList::new();
     inkstead::house_view::draw(&town, &mut list);
     let mut all: Vec<_> = (list.tagged("house"))
@@ -212,7 +221,7 @@ fn a_house_is_drawn_with_all_its_meshes_and_grows_to_its_size() {
 /// A turret stands by the other road, and a lean-to away from it.
 #[test]
 fn a_home_at_a_corner_has_its_turret_by_the_other_road() {
-    let tuning = Tuning { house_every: 0.0, ..Tuning::default() };
+    let tuning = Tuning { house_every: 0.0, needs: false, ..Tuning::default() };
     let mut corners = 0;
     for seed in 1..=3 {
         let mut rng = Rng::new(seed);

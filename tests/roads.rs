@@ -3,7 +3,6 @@
 
 use engine::prelude::*;
 use inkstead::ground::{apart, crossing, from_middle};
-use inkstead::homes::Kind;
 use inkstead::roads::{
     LEAST, Plan, ROOM, Refusal, Road, RoadSize, bent, lay, plan, plan_along, snap, take_up,
 };
@@ -147,6 +146,7 @@ fn a_town_drawn_at_random_stays_a_town() {
 fn random_towns(seeds: impl Iterator<Item = u64>) -> (u32, u32, usize) {
     let tuning = Tuning {
         house_every: 0.0,
+        needs: false,
         ..Tuning::default()
     };
     let (mut laid, mut bowed, mut most) = (0, 0, 0);
@@ -209,7 +209,11 @@ fn random_towns(seeds: impl Iterator<Item = u64>) -> (u32, u32, usize) {
 
 #[test]
 fn houses_come_beside_a_road_until_it_is_full() {
-    let tuning = Tuning::default();
+    let tuning = Tuning {
+        house_every: 0.8,
+        needs: false,
+        ..Tuning::default()
+    };
     let mut rng = Rng::new(3);
     let mut town = Town::hamlet(&mut rng, &tuning);
     let mut events = Vec::new();
@@ -341,6 +345,7 @@ fn the_gap_is_kept_between_two_houses_of_a_row() {
     for gap in [0.0, 70.0, 300.0, -300.0] {
         let mut tuning = Tuning {
             house_every: 0.0,
+            needs: false,
             ..Tuning::default()
         };
         tuning.path.gap = gap;
@@ -369,6 +374,7 @@ fn the_gap_is_kept_between_two_houses_of_a_row() {
 fn side_roads_do_not_empty_the_other_side() {
     let tuning = Tuning {
         house_every: 0.0,
+        needs: false,
         ..Tuning::default()
     };
     let mut rng = Rng::new(1);
@@ -394,6 +400,7 @@ fn side_roads_do_not_empty_the_other_side() {
 fn filled(seed: u64, roads: &[(RoadSize, Vec2, Vec2)]) -> Town {
     let tuning = Tuning {
         house_every: 0.0,
+        needs: false,
         ..Tuning::default()
     };
     let mut rng = Rng::new(seed);
@@ -436,15 +443,6 @@ fn the_blocks_between_side_roads_are_full() {
         let town = filled(seed, &roads);
         let row = built(&town, 1200.0, 1500.0);
         assert!(row > 1500.0, "seed {seed}: {row}");
-    }
-}
-
-#[test]
-fn a_town_with_a_street_gets_its_guildhall() {
-    for seed in 1..=20 {
-        let row = |size, y: f32, long: f32| (size, vec2(-long, y), vec2(long, y));
-        let town = filled(seed, &[row(RoadSize::Street, 800.0, 500.0), row(RoadSize::Lane, -800.0, 1000.0)]);
-        assert!(town.houses.iter().any(|house| house.kind == Kind::Guildhall), "seed {seed}");
     }
 }
 

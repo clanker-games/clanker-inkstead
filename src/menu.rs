@@ -5,29 +5,33 @@
 use engine::buttons::{Align, LOOK, Letters, Look};
 use engine::prelude::*;
 
-use crate::build::{Build, Tool};
+use crate::build::Tool;
+use crate::needs::Building;
 use crate::roads::RoadSize;
 use crate::view::{KEYS, PAGE, WORDS, casing, fill};
 use crate::{CANVAS, Tuning, World};
 
-const CARD: Vec2 = vec2(78.0, 42.0);
-const GAP: f32 = 4.0;
+const CARD: Vec2 = vec2(57.0, 42.0);
+const GAP: f32 = 3.0;
 /// From the panel's rim to its cards.
 const RIM: f32 = 5.0;
 /// Where the panel ends: over the line of keys.
 const FOOT: f32 = 344.0;
 
 const PANEL: Color = Color::hex(0xe8_d5_a8);
-const CARD_PAPER: Color = Color::hex(0xf7_ee_d6);
+pub const CARD_PAPER: Color = Color::hex(0xf7_ee_d6);
 const MEADOW: Color = Color::hex(0xb4_c4_84);
 const BLUE: Color = Color::hex(0x3f_4a_78);
 
-/// The room before the card of curves, which is no tool and goes with those that are.
-const APART: f32 = 8.0;
+/// The more room before the card of curves, which is no tool and goes with those of
+/// roads, and before those of buildings.
+const APART: f32 = 5.0;
+/// The cards before the one of curves: the roads, and what removes.
+const OF_ROADS: usize = 4;
 
 fn panel() -> Rect {
     let count = Tool::ALL.len() as f32 + 1.0;
-    let wide = count * CARD.x + (count - 1.0) * GAP + APART + 2.0 * RIM;
+    let wide = count * CARD.x + (count - 1.0) * GAP + 2.0 * APART + 2.0 * RIM;
     let high = CARD.y + 2.0 * RIM;
     Rect::new((CANVAS.0 as f32 - wide) / 2.0, FOOT - high, wide, high)
 }
@@ -35,14 +39,15 @@ fn panel() -> Rect {
 /// Where the card of `place` in [`Tool::ALL`] is.
 pub fn card(place: usize) -> Rect {
     let panel = panel();
-    let x = panel.x + RIM + place as f32 * (CARD.x + GAP);
+    let (place, apart) = if place < OF_ROADS { (place, 0.0) } else { (place + 1, 2.0 * APART) };
+    let x = panel.x + RIM + place as f32 * (CARD.x + GAP) + apart;
     Rect::new(x, panel.y + RIM, CARD.x, CARD.y)
 }
 
 /// Where the card is that has roads drawn curved.
 pub fn curve_card() -> Rect {
-    let last = card(Tool::ALL.len());
-    Rect::new(last.x + APART, last.y, last.w, last.h)
+    let last = card(OF_ROADS - 1);
+    Rect::new(last.x + CARD.x + GAP + APART, last.y, last.w, last.h)
 }
 
 /// Whether a pixel is on that card.
@@ -67,7 +72,7 @@ pub fn at(pixel: (i32, i32)) -> Option<Tool> {
 }
 
 /// The rim of `rect`, `wide` across and inside it.
-fn rim(rect: Rect, wide: f32, color: Color, d: &mut DrawList) {
+pub fn rim(rect: Rect, wide: f32, color: Color, d: &mut DrawList) {
     let Rect { x, y, w, h } = rect;
     for side in [
         Rect::new(x, y, w, wide),
@@ -105,10 +110,67 @@ fn picture(tool: Tool, on: Rect, tuning: &Tuning, d: &mut DrawList) {
                 d.stroke(&[at - arm, at + arm], 2.6, KEYS).tag("menu", 0);
             }
         }
+        Tool::Place(building) => building_picture(building, vec2(on.x + on.w / 2.0 + 5.0, on.y + on.h), d),
     }
 }
 
-pub fn draw(build: &Build, tuning: &Tuning, d: &mut DrawList) {
+/// A building on its card, its foot at `at`.
+fn building_picture(building: Building, at: Vec2, d: &mut DrawList) {
+    const WALL: Color = Color::hex(0xf0_e3_c2);
+    const ROOF: Color = Color::hex(0xb4_56_3a);
+    const SLATE: Color = Color::hex(0x5a_6a_90);
+    const WOOD: Color = Color::hex(0x8a_62_3e);
+    let mut shape = |points: &[(f32, f32)], color: Color| {
+        let points: Vec<Vec2> = points.iter().map(|&(x, y)| at + vec2(x, y)).collect();
+        d.polygon(&points, color).tag("menu", 0);
+        d.stroke(&points, 0.8, WORDS).closed().tag("menu", 0);
+    };
+    let block = |x: f32, y: f32, w: f32, h: f32| [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
+    match building {
+        Building::Well => {
+            shape(&block(-7.0, -7.0, 14.0, 6.0), Color::hex(0xc9_c0_b2));
+            shape(&block(-6.0, -13.0, 1.6, 6.0), WOOD);
+            shape(&block(4.4, -13.0, 1.6, 6.0), WOOD);
+            shape(&[(-9.0, -12.0), (0.0, -17.0), (9.0, -12.0)], SLATE);
+        }
+        Building::Mill => {
+            shape(&block(-5.0, -11.0, 10.0, 10.0), WOOD);
+            shape(&[(-6.0, -11.0), (0.0, -16.0), (6.0, -11.0)], ROOF);
+            for (x, y) in [(8.0, 5.0), (-5.0, 8.0), (-8.0, -5.0), (5.0, -8.0)] {
+                let (x, y): (f32, f32) = (x, y);
+                shape(&[(0.0, -9.5), (x - y * 0.18, y - 9.5 + x * 0.18), (x + y * 0.18, y - 9.5 - x * 0.18)], WALL);
+            }
+        }
+        Building::Market => {
+            for x in [-11.0, -0.8, 9.4] {
+                shape(&block(x, -8.0, 1.6, 7.0), WOOD);
+            }
+            shape(&block(-9.0, -4.5, 18.0, 3.5), WALL);
+            for k in 0..6 {
+                let x = -12.0 + 4.0 * k as f32;
+                let color = if k % 2 == 0 { ROOF } else { WALL };
+                shape(&[(x + 2.0 - x * 0.2, -14.0), (x + 5.0 - x * 0.2, -14.0), (x + 4.0, -8.0), (x, -8.0)], color);
+            }
+        }
+        Building::Chapel => {
+            shape(&block(-3.0, -8.0, 14.0, 7.0), WALL);
+            shape(&[(-3.0, -8.0), (-1.0, -12.5), (9.0, -12.5), (11.0, -8.0)], SLATE);
+            shape(&block(-9.0, -11.0, 6.0, 10.0), WALL);
+            shape(&[(-10.0, -11.0), (-6.0, -17.0), (-2.0, -11.0)], SLATE);
+        }
+        Building::Guildhall => {
+            shape(&block(-9.0, -9.0, 18.0, 8.0), WALL);
+            shape(&[(-11.0, -9.0), (-7.0, -14.0), (7.0, -14.0), (11.0, -9.0)], ROOF);
+            shape(&block(-2.0, -15.0, 4.0, 3.0), WALL);
+            shape(&[(-3.0, -15.0), (0.0, -17.5), (3.0, -15.0)], SLATE);
+            shape(&block(-2.0, -5.0, 4.0, 4.0), WOOD);
+        }
+    }
+}
+
+pub fn draw(world: &World, d: &mut DrawList) {
+    let (build, tuning) = (&world.build, &world.tuning);
+    let families = world.town.count().families;
     let panel = panel();
     d.rect(panel, PANEL).tag("menu", 0);
     rim(panel, 1.0, WORDS, d);
@@ -118,6 +180,17 @@ pub fn draw(build: &Build, tuning: &Tuning, d: &mut DrawList) {
         paper(card, build.tool == Some(tool), place as u32, d);
         picture(tool, picture_on(card), tuning, d);
         name(card, tool.title(), tool.act().1, d);
+        // What the town has not earned yet says when it will have.
+        if let Tool::Place(building) = tool
+            && families < world.town.earned_at(building, tuning)
+        {
+            d.rect(inset(card, 2.0), CARD_PAPER.with_alpha(130)).tag("menu", 0);
+            let on = picture_on(card);
+            d.rect(on, PANEL).tag("menu", 0);
+            let words = format!("{} families", world.town.earned_at(building, tuning));
+            let size = (9.5 * (on.w - 3.0) / words_width(&words, 9.5)).min(9.5);
+            d.words(vec2(on.x + (on.w - words_width(&words, size)) / 2.0, on.y + 4.5), &words, size, WORDS);
+        }
     }
     let card = curve_card();
     paper(card, build.curved, Tool::ALL.len() as u32, d);
@@ -153,7 +226,8 @@ fn curve_picture(on: Rect, d: &mut DrawList) {
 
 /// The name on a card, and its key.
 fn name(card: Rect, title: &str, key: &'static str, d: &mut DrawList) {
-    let size = 10.0;
+    // The longest is as wide as the card.
+    let size = (10.0 * (card.w - 5.0) / words_width(title, 10.0)).min(10.0);
     let wide = words_width(title, size);
     d.words(vec2(card.x + (card.w - wide) / 2.0, card.y + 26.0), title, size, WORDS);
     let look = Look {
@@ -171,14 +245,27 @@ fn name(card: Rect, title: &str, key: &'static str, d: &mut DrawList) {
         .tag("menu", 0);
 }
 
-/// A slip of paper with words on it, its foot at `at`.
+/// A slip of paper with words on it by the pointer, its foot at `at`.
 pub fn slip(at: Vec2, words: &str, ink: Color, d: &mut DrawList) {
+    paper_slip("slip", at, words, ink, d);
+}
+
+/// The foot of a slip of words for the pointer at `at`: under it, or over it where the
+/// menu would be under the slip.
+pub fn slip_foot(at: Vec2) -> Vec2 {
+    let foot = at.y + 26.0;
+    let over = panel().y - 2.0;
+    vec2(at.x, if foot > over { (at.y - 8.0).min(over) } else { foot })
+}
+
+/// One that is told by `tag` in the draw list.
+pub fn paper_slip(tag: &'static str, at: Vec2, words: &str, ink: Color, d: &mut DrawList) {
     let size = 11.0;
     let (wide, high) = (words_width(words, size) + 10.0, 15.0);
     let x = (at.x - wide / 2.0).clamp(2.0, CANVAS.0 as f32 - wide - 2.0);
     let y = (at.y - high).clamp(2.0, FOOT - high);
     let rect = Rect::new(x, y, wide, high);
-    d.rect(rect, CARD_PAPER).tag("slip", 0);
+    d.rect(rect, CARD_PAPER).tag(tag, 0);
     rim(rect, 1.0, ink, d);
     d.words(vec2(x + 5.0, y + 2.0), words, size, ink);
 }
@@ -199,7 +286,8 @@ pub fn hints(world: &World) -> Vec<(&'static str, &'static str)> {
             vec![("click", "end it and go on"), ("right click", "stop")]
         }
         (Some(Tool::Road(_)), Some(_)) => vec![("let go", "end it"), ("right click", "stop")],
-        (Some(Tool::TakeUp), _) => vec![("click", "remove a road"), ("right click", "put away")],
+        (Some(Tool::TakeUp), _) => vec![("click", "remove a road or a building"), ("right click", "put away")],
+        (Some(Tool::Place(_)), _) => vec![("click", "build it beside a road"), ("right click", "put away")],
         (None, _) => vec![("arrows", "move")],
     };
     hints.push(("wheel", "zoom"));

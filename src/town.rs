@@ -1,8 +1,10 @@
 //! What stands: the roads, the houses along them and the trees, as plain data in the
 //! state, and how houses come. How each is drawn is `view.rs`.
 //!
-//! The player draws roads and never a house. A house comes by itself, one at a time,
-//! to a free plot beside a road, with its front to it.
+//! The player draws roads and places a few buildings, and never a house. A house comes
+//! by itself, one at a time, to a free plot beside a road that a well is in reach of,
+//! with its front to it. Its families come one by one as their needs are met, and leave
+//! when they are not (`needs.rs`): a house that is left empty falls down.
 
 use std::f32::consts::{PI, TAU};
 
@@ -12,16 +14,19 @@ use serde::{Deserialize, Serialize};
 use crate::curve::Line;
 use crate::ground::{Slab, from_middle, grown};
 use crate::homes::{DEEP, DEEP_WING, FRONTS, Kind, Room, Side};
+use crate::needs::{Building, Met, Need, Rank, Walks, families, supply};
 use crate::roads::{self, LEAST, Plan, ROAD_REACH, Road, RoadSize, Way};
+use crate::site::Site;
+use crate::view::chance;
 use crate::{Event, RoadTuning, Tuning};
 
 /// How far from the middle of the green a corner of a house can be, and a tree.
 pub const HOUSE_REACH: f32 = 2330.0;
 
 /// The grass between a road's side and a house's eaves.
-const VERGE: f32 = 10.0;
+pub const VERGE: f32 = 10.0;
 /// How much nearer two houses' eaves can be than they are: a street's are crowded.
-const CROWDED: f32 = 8.0;
+pub const CROWDED: f32 = 8.0;
 /// How much farther than in a straight row a door can be from a road that bends.
 const BACK: f32 = 24.0;
 /// How far apart the places along a road are that are tried for a house.
@@ -29,6 +34,12 @@ const TRY: f32 = 12.0;
 
 /// The steps from a house's first line to the whole of it.
 pub const GROWING: u32 = 48;
+/// The steps from one sharing out of what the buildings give to the next.
+const SHARE: u32 = 30;
+/// The steps it is told for that the town is a village or a town.
+const NEWS: u32 = 720;
+/// The seconds from one look for free ground to the next in a town that has none.
+const LOOK_AGAIN: f32 = 20.0;
 
 /// A house: its foot, and the way its front faces, in radians from +y.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -41,9 +52,44 @@ pub struct House {
     pub scale: f32,
     /// The steps since it was begun, up to [`GROWING`].
     pub age: u32,
+    /// The families that live in it.
+    pub families: u32,
+    /// The needs that were met when they were last shared out.
+    pub met: Met,
+    /// The steps since its last change, or since its needs were met otherwise. Below
+    /// nought its families have some patience left.
+    pub since: i32,
+    /// With all it needs and room for a family more, what there is too little of for it.
+    pub held: Option<Need>,
 }
 
 impl House {
+    pub fn new(id: u32, kind: Kind, at: Vec2) -> House {
+        House {
+            id,
+            kind,
+            at,
+            facing: 0.0,
+            scale: 1.0,
+            age: 0,
+            families: 0,
+            met: Met::default(),
+            since: 0,
+            held: None,
+        }
+    }
+
+    /// A place on the road before its door.
+    pub fn door(&self) -> Vec2 {
+        self.at + self.front() * (self.slab().half.y + VERGE + 20.0)
+    }
+
+    /// How many times as long as another it takes to do a thing, so that a street does
+    /// not do it all at once.
+    fn pace(&self) -> f32 {
+        0.7 + 0.6 * chance(self.id, 60)
+    }
+
     /// The way its front looks.
     pub fn front(&self) -> Vec2 {
         Vec2::from_angle(self.facing + PI / 2.0)
@@ -58,13 +104,47 @@ impl House {
         }
     }
 
+    /// Whether a chapel makes it taller, now or once it is full.
+    pub fn wants_chapel(&self) -> bool {
+        matches!(self.kind, Kind::Home(home) if home.most > 2 && home.floors < home.most)
+    }
+
+    /// How far along the way from `from` to a place on the ground it is met, 0 to 1.
+    fn met_by(&self, from: Vec3, to: Vec2) -> Option<f32> {
+        let along = Vec2::from_angle(self.facing);
+        let turned = |v: Vec2| vec2(v.dot(along), v.dot(self.front())) / self.scale;
+        let (from_at, to_at) = (turned(from.ground() - self.at), turned(to - self.at));
+        let high = from.z / self.scale;
+        let hits = |&(middle, half, top): &(Vec2, Vec2, f32)| {
+            let (mut first, mut last) = (0.0_f32, 1.0_f32);
+            for (a, b, low, up) in [
+                (from_at.x, to_at.x, middle.x - half.x, middle.x + half.x),
+                (from_at.y, to_at.y, middle.y - half.y, middle.y + half.y),
+                (high, 0.0, 0.0, top),
+            ] {
+                let by = b - a;
+                if by.abs() < 1e-4 {
+                    if a < low || a > up {
+                        return None;
+                    }
+                    continue;
+                }
+                let (one, other) = ((low - a) / by, (up - a) / by);
+                first = first.max(one.min(other));
+                last = last.min(one.max(other));
+            }
+            (first <= last).then_some(first)
+        };
+        self.kind.bulk().iter().filter_map(hits).min_by(f32::total_cmp)
+    }
+
     /// Whether its door is by `road`.
     fn fronts(&self, road: &Road) -> bool {
         self.by(&road.line(), road.width)
     }
 
-    fn by(&self, line: &Line, width: f32) -> bool {
-        let door = self.at + self.front() * (self.slab().half.y + VERGE + 20.0);
+    pub fn by(&self, line: &Line, width: f32) -> bool {
+        let door = self.door();
         // The slabs of a bend leave slits between them on its outside, and the distance
         // alone does not go square past the ends.
         line.off(door) < width / 2.0 + 24.0
@@ -100,9 +180,19 @@ pub struct Town {
     pub trees: Vec<Tree>,
     /// The steps to the next house.
     pub wait: u32,
-    /// Whether no plot was free when one was last looked for, and no road has been
-    /// laid or taken up since.
+    /// Whether no plot was free, with water in reach of it, when one was last looked for,
+    /// and nothing has changed since that would make one so.
     pub full: bool,
+    /// Whether that was for want of water alone.
+    pub barren: Option<Need>,
+    /// Where that ground is: a place for a house and the way its front would face, each
+    /// well apart from the others.
+    pub wanting: Vec<(Vec2, f32)>,
+    pub rank: Rank,
+    /// The steps for which it is still told that the town has grown to that.
+    pub news: u32,
+    /// The steps to the next sharing out of what the buildings give.
+    pub share: u32,
     /// How far round the wind has turned the sails of a mill, in radians.
     pub wind: f32,
 }
@@ -118,6 +208,14 @@ pub struct Plot {
 }
 
 impl Plot {
+    /// A house of a middling size there.
+    fn house(&self) -> House {
+        House {
+            facing: trimmed(self.to_road.angle() - PI / 2.0),
+            ..House::new(0, Kind::Tiled, self.ground(Kind::Tiled.half()).at)
+        }
+    }
+
     fn slab(&self) -> Slab {
         self.ground(vec2(self.room.wide, self.room.deep) * 0.5)
     }
@@ -245,6 +343,11 @@ impl Town {
             trees: Vec::new(),
             wait: steps(tuning.house_every),
             full: false,
+            barren: None,
+            wanting: Vec::new(),
+            rank: Rank::Hamlet,
+            news: 0,
+            share: SHARE,
             wind: 0.0,
         };
         let lane = &tuning.lane;
@@ -261,6 +364,8 @@ impl Town {
                 let id = town.settle(plot, kind, rng);
                 if let Some(house) = town.houses.iter_mut().find(|house| house.id == id) {
                     house.age = GROWING;
+                    house.families = 1;
+                    house.since = -(steps(tuning.patience) as i32);
                 }
             }
             let behind = plot.at - plot.to_road * (400.0 + rng.range_f32(-22.0, 22.0));
@@ -324,8 +429,7 @@ impl Town {
                 let mut next = wanted(road, side);
                 let mut row: Vec<(f32, f32)> = Vec::new();
                 for (from, to) in stretches(road, side, &grounds) {
-                    // Of a few, the one that leaves the least over, and on one side of a
-                    // street one with room for a guildhall.
+                    // Of a few, the one that leaves the least over.
                     let mut best: (f32, Vec<(f32, f32)>) = (f32::INFINITY, Vec::new());
                     for _ in 0..8 {
                         let (mut one, mut far) = (Vec::new(), from);
@@ -334,11 +438,9 @@ impl Town {
                             far += wide + gap;
                         }
                         let over = (to + gap - far).max(0.0);
-                        let great = road.size != RoadSize::Street || side < 0.0 || one.iter().any(|it| it.1 == FRONTS[2]);
-                        let worse = if great { over } else { over + 60.0 };
-                        if worse < best.0 {
+                        if over < best.0 {
                             one.iter_mut().for_each(|(low, _)| *low += over / 2.0);
-                            best = (worse, one);
+                            best = (over, one);
                         }
                     }
                     row.append(&mut best.1);
@@ -421,12 +523,9 @@ impl Town {
             - plot.to_road * rng.range_f32(0.0, 6.0);
         let askew = rng.range_f32(-0.05, 0.05);
         let house = House {
-            id,
-            kind,
-            at,
             facing: trimmed(plot.to_road.angle() - PI / 2.0 + askew),
             scale: rng.range_f32(0.93, 1.0),
-            age: 0,
+            ..House::new(id, kind, at)
         };
         self.fell(&[house.slab()]);
         self.houses.push(house);
@@ -438,39 +537,257 @@ impl Town {
         self.trees.retain(|tree| !wide.iter().any(|slab| slab.holds(tree.at)));
     }
 
-    /// Houses rise, and when it is time another is begun.
+    /// Houses are built up, their families come and go, and when it is time another is
+    /// begun.
     pub fn step(&mut self, tuning: &Tuning, rng: &mut Rng, events: &mut Vec<Event>) {
         self.wind = (self.wind + 0.011) % TAU;
         for house in &mut self.houses {
-            house.age = (house.age + 1).min(GROWING);
+            house.age += 1;
+            if house.age == GROWING && Building::of(house.kind).is_some() {
+                self.full = false;
+                // What it gives is shared out at once.
+                self.share = 0;
+            }
+            house.age = house.age.min(GROWING);
         }
-        self.wait = self.wait.saturating_sub(1).min(steps(tuning.house_every));
-        if self.wait > 0 || self.full {
+        self.share = self.share.saturating_sub(1);
+        if self.share == 0 {
+            self.share = SHARE;
+            self.share_out(tuning, events);
+        }
+        // A full town looks again now and then, for what no change of its own told it of.
+        let every = |full: bool| steps(if full { LOOK_AGAIN } else { tuning.house_every });
+        self.wait = self.wait.saturating_sub(1);
+        // One that was full and is not has its first house at once.
+        if self.wait > every(self.full) {
+            self.wait = 0;
+        }
+        if self.wait > 0 {
             return;
         }
-        self.wait = steps(tuning.house_every);
+        self.wait = every(false);
         let mut plots = self.plots(tuning);
-        // A great building that is due goes where there is room for it, and until the town
-        // has grown to a guildhall the first place for one is kept free.
-        let count = |kind: Kind| self.houses.iter().filter(|house| house.kind == kind).count();
-        let great = |plot: &&Plot| Kind::great(&plot.room, self.houses.len(), count).is_some();
-        let due: Vec<Plot> = plots.iter().filter(great).copied().collect();
-        let hall = |plot: &Plot| plot.room.size == RoadSize::Street && plot.room.wide > FRONTS[2] - 0.5;
-        if !due.is_empty() {
-            plots = due;
-        } else if count(Kind::Guildhall) == 0
-            && let Some(kept) = plots.iter().position(hall)
-        {
-            plots.remove(kept);
+        self.barren = None;
+        self.wanting.clear();
+        if tuning.needs && !plots.is_empty() {
+            let all: Vec<House> = plots.iter().map(Plot::house).collect();
+            self.barren = self.served(&mut plots, tuning);
+            if self.barren.is_some() {
+                self.wants_there(&all);
+            }
         }
-        if plots.is_empty() {
-            self.full = true;
-            return;
-        }
-        let plot = plots[rng.index(plots.len())];
+        let mut tries = 12;
+        let plot = loop {
+            if plots.is_empty() {
+                self.full = true;
+                self.wait = every(true);
+                return;
+            }
+            let plot = plots.swap_remove(rng.index(plots.len()));
+            let Err(need) = self.has_room(&plot, tuning) else { break plot };
+            self.barren = Some(need);
+            self.wants_there(&[plot.house()]);
+            tries -= 1;
+            if tries == 0 {
+                return;
+            }
+        };
+        self.barren = None;
+        self.full = false;
+        self.wanting.clear();
         let kind = self.choose(&plot, rng);
         let id = self.settle(&plot, kind, rng);
         events.push(Event::HouseBegun { id, kind });
+    }
+
+    /// The house that is seen where the eye at `from` looks at a place on the ground, or
+    /// of the buildings the player `placed` alone.
+    pub fn seen(&self, from: Vec3, to: Vec2, placed: bool) -> Option<u32> {
+        let of = self.houses.iter().filter(|house| !placed || Building::of(house.kind).is_some());
+        let met = of.filter_map(|house| Some((house.met_by(from, to)?, house.id)));
+        met.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, id)| id)
+    }
+
+    /// Remembers of these those that are well apart.
+    fn wants_there(&mut self, houses: &[House]) {
+        for house in houses {
+            if self.wanting.iter().all(|(at, _)| at.distance(house.at) > 220.0) {
+                self.wanting.push((house.at, house.facing));
+            }
+        }
+    }
+
+    /// Leaves of the plots those that have in reach all that a first family must have,
+    /// with some to spare, or gives what it is that none has.
+    fn served(&self, plots: &mut Vec<Plot>, tuning: &Tuning) -> Option<Need> {
+        let walks = Walks::new(&self.roads, tuning);
+        let left = supply(self, tuning).left;
+        let wants = self.rank.wants();
+        for need in Need::ALL.into_iter().filter(|&need| wants.has(need)) {
+            let by: Vec<_> = (self.houses.iter().zip(&left))
+                .filter(|(_, left)| **left > 0)
+                .filter_map(|(house, _)| {
+                    let building = Building::of(house.kind).filter(|building| building.gives() == need)?;
+                    let (door, reach) = (walks.door(house)?, tuning.building(building).reach);
+                    Some((door, walks.far(door, reach), reach))
+                })
+                .collect();
+            plots.retain(|plot| {
+                walks.door(&plot.house()).is_some_and(|to| {
+                    by.iter().any(|(door, far, reach)| walks.between(*door, far, to) <= *reach)
+                })
+            });
+            if plots.is_empty() {
+                return Some(need);
+            }
+        }
+        None
+    }
+
+    /// Whether a house there would drive nobody out, or what there is too little of.
+    fn has_room(&self, plot: &Plot, tuning: &Tuning) -> Result<(), Need> {
+        if !tuning.needs {
+            return Ok(());
+        }
+        let mut houses = self.houses.clone();
+        houses.push(House {
+            families: 1,
+            ..plot.house()
+        });
+        let reach = self.reach(&houses, tuning);
+        let (is, was) = (reach.deal(&families(&houses)), supply(self, tuning));
+        let wants = self.rank.wants();
+        let met = is.met[houses.len() - 1];
+        match Need::ALL.into_iter().find(|&need| wants.has(need) && !met.has(need)) {
+            Some(need) => Err(need),
+            None if reach.as_good(&is, &was, &families(&houses)) => Ok(()),
+            None => Err(Need::Water),
+        }
+    }
+
+    /// Shares out what the buildings give, and has families come and go by it.
+    fn share_out(&mut self, tuning: &Tuning, events: &mut Vec<Event>) {
+        let mut families = families(&self.houses);
+        let count: u32 = families.iter().sum();
+        let rank = match count {
+            _ if !tuning.needs => Rank::Hamlet,
+            _ if count >= tuning.town_at => Rank::Town,
+            _ if count >= tuning.village_at => Rank::Village,
+            _ => Rank::Hamlet,
+        };
+        self.news = self.news.saturating_sub(SHARE);
+        if rank > self.rank {
+            self.rank = rank;
+            self.news = NEWS;
+            self.full = false;
+            events.push(Event::TownGrew { rank });
+        }
+        let wants = self.rank.wants();
+        let reach = self.reach(&self.houses, tuning);
+        let mut supply = reach.deal(&families);
+        let all = Met {
+            water: true,
+            bread: true,
+            work: true,
+            chapel: true,
+        };
+        let mut fallen = Vec::new();
+        for (k, house) in self.houses.iter_mut().enumerate() {
+            let room = house.kind.room();
+            if room == 0 {
+                continue;
+            }
+            let met = if tuning.needs { supply.met[k] } else { all };
+            let keeps = met.keeps(room, wants);
+            // A change for the better or the worse takes its time from when it comes.
+            if keeps != house.met.keeps(room, wants) {
+                house.since = 0;
+            }
+            house.met = met;
+            if house.age < GROWING {
+                continue;
+            }
+            house.since = house.since.saturating_add(SHARE as i32);
+            let waited = house.since as f32 * DT / house.pace();
+            let due = |seconds: f32| waited >= seconds;
+            if house.families >= keeps {
+                house.held = None;
+            }
+            if house.families > keeps {
+                // The last holds out longer for bread or work than for water.
+                let last = house.families == 1 && met.water;
+                if due(if last { tuning.hold_out } else { tuning.leave_after }) {
+                    house.families -= 1;
+                    families[k] -= 1;
+                    house.since = 0;
+                    self.full = false;
+                    events.push(Event::FamilyLeft { house: house.id });
+                }
+            } else if house.families < keeps {
+                if due(tuning.come_after) {
+                    let more = reach.one_more(&mut supply, &mut families, k);
+                    house.held = more.err().filter(|_| tuning.needs);
+                    if house.held.is_some() && house.families == 0 {
+                        // Others took what it was begun for, and it falls as one without.
+                        if due(tuning.fall_after) {
+                            fallen.push(house.id);
+                        }
+                        continue;
+                    }
+                    house.since = 0;
+                    if house.held.is_none() {
+                        house.families += 1;
+                        events.push(Event::FamilyCame { house: house.id });
+                    }
+                }
+            } else if house.families == 0 {
+                if due(tuning.fall_after) {
+                    fallen.push(house.id);
+                }
+            } else if house.families == room
+                && met.work
+                && let Kind::Home(home) = &mut house.kind
+                && home.floors < home.most
+                && (home.floors < 2 || met.chapel)
+                && house.since as f32 * DT >= tuning.rise_after * (0.7 + 0.6 * chance(house.id, 60))
+            {
+                home.floors += 1;
+                house.since = 0;
+                // It springs up a little.
+                house.age = GROWING - 20;
+                events.push(Event::HouseRaised { id: house.id, floors: home.floors });
+            }
+        }
+        if !fallen.is_empty() {
+            self.full = false;
+            self.houses.retain(|house| !fallen.contains(&house.id));
+            events.extend(fallen.into_iter().map(|id| Event::HouseGone { id }));
+        }
+    }
+
+    /// Places a building where it fits, and gives its id. The homes and the trees there go.
+    pub fn place(&mut self, site: &Site, events: &mut Vec<Event>) -> u32 {
+        self.houses.retain(|house| !site.gone.contains(&house.id));
+        events.extend(site.gone.iter().map(|&id| Event::HouseGone { id }));
+        let id = self.ids.next_id();
+        self.fell(&[site.house.slab()]);
+        self.houses.push(House {
+            id,
+            ..site.house.clone()
+        });
+        self.full = false;
+        events.push(Event::Placed {
+            id,
+            building: site.building,
+        });
+        id
+    }
+
+    /// Takes away a building the player placed.
+    pub fn take_down(&mut self, id: u32, events: &mut Vec<Event>) {
+        self.houses.retain(|house| house.id != id);
+        self.full = false;
+        events.push(Event::HouseGone { id });
     }
 
     /// The houses a road would go through.
@@ -514,6 +831,9 @@ impl Town {
         for house in &self.houses {
             if from_middle(house.at) > HOUSE_REACH || house.age > GROWING {
                 return Err(format!("house {} is off the green, or older than it can be", house.id));
+            }
+            if house.families > house.kind.room() {
+                return Err(format!("house {} has {} families", house.id, house.families));
             }
         }
         Ok(())
@@ -563,11 +883,11 @@ impl Tuning {
 }
 
 /// A time in seconds as steps, at least one.
-fn steps(seconds: f32) -> u32 {
+pub fn steps(seconds: f32) -> u32 {
     (seconds / DT).round().max(1.0) as u32
 }
 
 /// An angle between −π and π.
-fn trimmed(angle: f32) -> f32 {
+pub fn trimmed(angle: f32) -> f32 {
     angle - TAU * (angle / TAU).round()
 }

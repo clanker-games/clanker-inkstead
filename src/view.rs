@@ -10,9 +10,11 @@ use engine::prelude::*;
 
 use crate::curve::Line;
 use crate::house_view;
+use crate::needs::Building;
 use crate::roads::RoadSize;
+use crate::site::{Gain, Site, Unfit};
 use crate::town::Tree;
-use crate::{CANVAS, Tuning, World, menu, road_view};
+use crate::{CANVAS, Tuning, World, ledger, menu, road_view};
 
 /// The way the light lies: high enough to lie along no roof of the common pitch, 1.25. A
 /// roof it lies along is specked with its own shadow from far off, on the GPU, which the
@@ -213,45 +215,93 @@ pub fn draw(world: &World, d: &mut DrawList) {
     road_view::draw_hand(world, &world.build, &world.tuning, d);
     d.end_scene();
     road_view::draw_outline(world, &camera, d);
-    menu::draw(&world.build, &world.tuning, d);
+    // What is under the pointer: a building in hand, or what stands there.
+    let site = world.build.shown_site(&world.town, &world.tuning);
+    let gain = site.as_ref().map(|site| world.town.gain(site, &world.tuning)).unwrap_or_default();
+    let looked_at = ledger::looked_at(world);
+    if let Some(site) = &site {
+        road_view::draw_site(world, site, &camera, d);
+    } else if let Some(house) = looked_at {
+        road_view::draw_reach(world, house, &camera, d);
+    }
+    ledger::marks(world, &camera, &gain.houses, d);
+    ledger::draw(world, d);
+    menu::draw(world, d);
     draw_word(world, &camera, d);
+    let said = match (&site, looked_at) {
+        (Some(site), _) => Some(site_words(site, &gain, world)),
+        (None, Some(house)) => Some((ledger::about(house, world), WORDS)),
+        _ => None,
+    };
+    if let (Some((words, ink)), Some(at)) = (said, world.build.hover)
+        && let Some(at) = camera.project(at.at_height(0.0), CANVAS)
+    {
+        menu::slip(menu::slip_foot(at), &words, ink, d);
+    }
     menu::draw_hints(world, d);
+}
+
+/// What is told of a building in hand: why it cannot be placed, what goes for it, or what
+/// comes of it.
+fn site_words(site: &Site, gain: &Gain, world: &World) -> (String, Color) {
+    let building = site.building;
+    if site.unfit == Some(Unfit::NotEarned) {
+        let at = world.town.earned_at(building, &world.tuning);
+        let one = if world.town.placed(building) == 0 { "one" } else { "another" };
+        return (format!("The town may have {one} at {at} families"), KEYS);
+    }
+    if let Some(why) = site.unfit {
+        return (why.words().to_string(), KEYS);
+    }
+    let words = match (building, gain.count) {
+        (_, 0) if gain.opens > 0 || building == Building::Well && world.town.placed(building) == 0 => "New houses can come here".to_string(),
+        (Building::Chapel, 0) => "No house in reach would grow by it".to_string(),
+        (Building::Chapel, 1) => "A house can grow taller by it".to_string(),
+        (Building::Chapel, _) => format!("{} houses can grow taller by it", gain.count),
+        (_, 0) => "No families in reach need it yet".to_string(),
+        (_, 1) => format!("{} for a family more", capital(building.gives().name())),
+        _ => format!("{} for {} families more", capital(building.gives().name()), gain.count),
+    };
+    let gone = world.town.houses.iter().filter(|house| site.gone.contains(&house.id));
+    match ledger::will_go(gone) {
+        Some(goes) => (format!("{words}, but {goes}"), KEYS),
+        None => (words, WORDS),
+    }
+}
+
+fn capital(words: &str) -> String {
+    let (first, rest) = words.split_at(1);
+    first.to_uppercase() + rest
 }
 
 /// By the pointer: why the road that is drawn cannot be laid, or what it costs.
 fn draw_word(world: &World, camera: &Camera3, d: &mut DrawList) {
     let (build, town) = (&world.build, &world.town);
-    let houses = |count: usize| match count {
-        1 => "A house will go".to_string(),
-        _ => format!("{count} houses will go"),
-    };
     // Under the place, and under the quill, which a snap leaves behind.
     let by = |place: Vec2| {
         let on = |place: Vec2| camera.project(place.at_height(0.0), CANVAS);
         let quill = build.hover.and_then(on).map_or(0.0, |at| at.y);
-        on(place).map(|at| vec2(at.x, at.y.max(quill) + 26.0))
+        on(place).map(|at| menu::slip_foot(vec2(at.x, at.y.max(quill))))
     };
     if let Some(plan) = build.plan(town, &world.tuning) {
         let bending = build.draft.as_ref().is_some_and(|draft| draft.end.is_some());
         let place = build.hover.filter(|_| bending).unwrap_or(plan.curve.to);
         let Some(at) = by(place) else { return };
-        let gone = town.in_the_way(&plan).count();
+        let gone = ledger::will_go(town.in_the_way(&plan));
         // A road just begun is short, and that is no fault yet.
         let short = plan.curve.from.distance(plan.curve.to) < plan.width / 2.0 + 60.0;
         let begun = short && !bending;
-        match plan.refusal {
-            Some(why) if !begun || build.refused.is_some() => menu::slip(at, why.words(), KEYS, d),
-            None if gone > 0 => menu::slip(at, &houses(gone), KEYS, d),
+        match (plan.refusal, gone) {
+            (Some(why), _) if !begun || build.refused.is_some() => menu::slip(at, why.words(), KEYS, d),
+            (None, Some(goes)) => menu::slip(at, &capital(&goes), KEYS, d),
             _ => {}
         }
     } else if let Some((why, _)) = build.refused {
         menu::slip(vec2(CANVAS.0 as f32 / 2.0, 282.0), why.words(), KEYS, d);
-    } else if let (Some(id), Some(at)) = (build.doomed(town), build.hover) {
-        let gone = town.left_by(id).len();
-        if gone > 0
-            && let Some(at) = by(at)
-        {
-            menu::slip(at, &houses(gone), KEYS, d);
-        }
+    } else if let (Some(id), Some(at)) = (build.doomed(town), build.hover)
+        && let Some(goes) = ledger::will_go(town.left_by(id).into_iter())
+        && let Some(at) = by(at)
+    {
+        menu::slip(at, &capital(&goes), KEYS, d);
     }
 }
