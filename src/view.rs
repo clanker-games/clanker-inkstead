@@ -25,6 +25,10 @@ use crate::{CANVAS, Tuning, World, ledger, life, menu, people, road_view};
 /// roof it lies along is specked with its own shadow from far off, on the GPU, which the
 /// steeper end of a hipped one can still be on a slanting road.
 const LIGHT: Vec3 = vec3(-0.5, 0.52, 1.0);
+/// The color of the sun, of the sky in its shade, and of a corner neither gets into.
+const SUN: Color = Color::rgb(255, 238, 200);
+const SHADE: Color = Color::rgb(48, 52, 126);
+const CORNER: Color = Color::rgb(66, 42, 62);
 
 /// The page, and the ink its words are in.
 pub const PAGE: Color = Color::hex(0xf0_e3_c2);
@@ -224,16 +228,21 @@ fn draw_trees(world: &World, camera: &Camera3, d: &mut DrawList) {
 }
 
 pub fn draw(world: &World, d: &mut DrawList) {
+    let tuning = &world.tuning;
     let camera = world.view.camera(&world.tuning);
     let far = world.view.distance(&world.tuning);
     d.clear(PAGE);
     d.scene(camera)
-        .light(LIGHT)
+        .light(LIGHT * tuning.sun)
         .soft()
-        .tint(Color::rgba(255, 238, 200, 14), Color::rgba(92, 66, 92, 26))
-        .haze(PAGE, far + 1400.0, far * 1.6 + 3200.0)
+        .tint(SUN.with_alpha(tuning.sun_tint), SHADE.with_alpha(tuning.shade_tint))
+        .haze(PAGE, far + 900.0, far * 1.6 + 3000.0)
         .shadows((far * 0.8).clamp(420.0, 2600.0))
-        .shadow_steps(world.tuning.shadow_steps);
+        .shadow_steps(tuning.shadow_steps)
+        .shadow_spread(tuning.shadow_spread)
+        // From far off a corner is dark farther out, or it would be a pixel wide.
+        .corners(CORNER.with_alpha(tuning.corner_dark), tuning.corner_reach.max(far * 0.04))
+        .bounce(tuning.bounce);
     draw_ground(world, d);
     field_view::draw(&world.town, far, d);
     house_view::draw(&world.town, d);

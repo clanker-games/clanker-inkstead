@@ -94,6 +94,19 @@ pub struct Tuning {
     pub far_tilt: f32,
     pub whole_leaves: f32,
     pub shadow_steps: i32,
+    /// How far a shadow's edge goes to each side for each unit it falls.
+    pub shadow_spread: f32,
+    /// How strong the sun is: at 1 a face straight toward it is 1.23 ramp steps lighter.
+    pub sun: f32,
+    /// How warm the sun is and how cool the shade, of 255.
+    pub sun_tint: u8,
+    pub shade_tint: u8,
+    /// How dark the most closed in corner is, of 255, and how near what closes it in
+    /// stands, in units.
+    pub corner_dark: u8,
+    pub corner_reach: f32,
+    /// How much light walls throw on what is by them.
+    pub bounce: f32,
     pub house_every: f32,
     pub river: bool,
     pub hills: bool,
@@ -269,6 +282,8 @@ impl Game for World {
     /// The menu and the words are drawn at the window's size, as the scene is.
     const WINDOW_DRAW_MAX: (u32, u32) = (1920, 1080);
     const GPU_SCENE: bool = true;
+    /// Soft shadows, dark corners and light that walls throw.
+    const SOFT_LIGHT: bool = true;
     /// The mouse wheel.
     const KEYS: bool = true;
     const POINTER: bool = true;
