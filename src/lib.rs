@@ -5,13 +5,14 @@
 //!
 //! What stands is `town.rs` and its roads `roads.rs`, plain data in the state; what
 //! reaches whom `needs.rs`; what it costs and what comes in `purse.rs`; the player's hand `build.rs`, and where a building would
-//! stand `site.rs`; and how it is all seen `view.rs`, `road_view.rs`, `menu.rs` and
-//! `ledger.rs`, which change nothing.
+//! stand `site.rs`; and how it is all seen `view.rs`, `road_view.rs`, `menu.rs`,
+//! `ledger.rs` and `esc_menu.rs`, which change nothing.
 //! Its tuning is `tuning.toml`, its asset files are in `assets/`, and its tests in
 //! `tests/`. `cargo sim` runs it headless; `cargo play` opens its window.
 
 pub mod build;
 pub mod curve;
+pub mod esc_menu;
 pub mod field_view;
 pub mod fields;
 pub mod ground;
@@ -263,6 +264,7 @@ impl World {
 impl Game for World {
     const NAME: &'static str = "inkstead";
     const TITLE: &'static str = "Inkstead";
+    const MENU: MenuLook = esc_menu::LOOK;
 
     const CANVAS_SIZE: (u32, u32) = CANVAS;
     const FILL_WINDOW: bool = true;
@@ -644,6 +646,10 @@ impl Game for World {
 
     fn draw(&self, d: &mut DrawList) {
         view::draw(self, d);
+    }
+
+    fn draw_menu(&self, _seat: u32, menu: &MenuView, d: &mut DrawList) {
+        esc_menu::draw(self, menu, d);
     }
 
     fn draw_cursor(&self, _seat: u32, pointer: Option<(i32, i32)>, d: &mut DrawList) {

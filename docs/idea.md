@@ -19,6 +19,7 @@ What the owner has said the game is, and what is still open. Add to it as things
 - Rivers, hills and bridges are wanted, after the needs (2026-12-29).
 - The good things come first and the bad things after (2026-12-29): "while i want think like stoppages, maybe pestilence, robbers, ect long term, lets work on the "happy" path / peaceful stuff first. once all the "good" things are built, we can add the "bad" things to make gameplay be more intentional / have a challenge". Nothing that harms a town is built until the owner says so.
 - The good things, a list the agent made and the owner sent it to build in full that night, people first (2026-12-29): people in the streets, farms and food, squares and gardens, a page that fills in, hills, and along the way saving, stopping time and having it go faster, and sound.
+- The look of the menu Esc opens (2026-12-31): the illuminated page, picked from two mockups. Built the same day in `src/esc_menu.rs`; not seen in the window yet.
 
 ## Open
 

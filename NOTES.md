@@ -37,6 +37,7 @@ v0.3, dated today, and commits nothing. -->
 ## Interface
 - A build menu at the foot of the page in four leaves, by mouse or by Tab and the keys 1 to 6. X removes, and C bends roads.
 - Stop time with Space, or have it go two or four times as fast with T. You can build while it stands.
+- The menu is a leaf of the book, with a painted border and two of its beasts, and tells your town, its families and its gold.
 - Three towns can be kept, each with a name of its own. The one you play is kept every minute.
 - Sounds for all you do, the river, the wind and the mills as you come near them, and two tunes.
 - The top of the page counts the families and what they lack, and says what the town needs next. Point at a house or a building to read about it.
