@@ -22,6 +22,7 @@ v0.3, dated today, and commits nothing. -->
 - A watermill on the river feeds the most families of all, and a fishery feeds some with no field.
 - More places of work: a smithy, and a quarry at the foot of a hill.
 - Squares with a fountain, gardens, orchards, inns and stone crosses make a street better to live in: houses there have room for more families, and put out flowers and banners.
+- The light is richer: shadows soften the farther they fall, it is dark under eaves and between houses, walls warm the ground beside them, and the sun is warm where the shade is cool. A big town also draws in half the time.
 - Hills of rock and grass, which roads and houses go round. A windmill near them has more wind.
 - Pigs in the orchards, sheep on the stubble, swans and fishing boats on the river, and carts that bring the grain to the mill.
 - The border of the page is painted as the town grows, with beasts in its margins, and a picture for each great thing the town does.
