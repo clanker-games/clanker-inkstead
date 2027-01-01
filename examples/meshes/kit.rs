@@ -65,7 +65,7 @@ pub const JOINT: Nib = "I 1.4";
 pub const MARK: Nib = "I 0.8 fine";
 
 /// Triangles that are inked together, and strokes of their own.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Piece {
     pub faces: Vec<([V; 3], Paint)>,
     /// `edges` or `outline`, and its nib.
@@ -118,7 +118,7 @@ impl Piece {
 }
 
 /// Pieces, none of which is cut in two between meshes.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Sheet(pub Vec<Piece>);
 
 impl Sheet {
@@ -146,6 +146,36 @@ impl Sheet {
     /// A flat shape on a wall, `h` out from it, its rim inked.
     pub fn card(&mut self, on: &Wall, points: &[P], h: f64, paint: Paint, nib: Nib) {
         self.edged(nib, |piece| piece.fan(&on.all(points, h), paint));
+    }
+    /// The same with its faces painted otherwise, and every line as it is.
+    pub fn painted(&self, mut with: impl FnMut(Paint) -> Paint) -> Sheet {
+        let mut all = self.clone();
+        for (_, paint) in all.0.iter_mut().flat_map(|piece| &mut piece.faces) {
+            *paint = with(*paint);
+        }
+        all
+    }
+    /// It as it is drawn before it is painted: paper between its lines. Each paint is a
+    /// paper of its own, a degree of hue from the next, since two faces in one plane have a
+    /// line between them only where their paints are not the same.
+    pub fn bare(&self) -> Sheet {
+        let mut seen: Vec<(char, i32, i32)> = Vec::new();
+        self.painted(|Paint(key, hue, light)| {
+            let paint = (key, hue, light);
+            let place = seen.iter().position(|&one| one == paint).unwrap_or_else(|| {
+                seen.push(paint);
+                seen.len() - 1
+            });
+            Paint('R', (place % 13) as i32 - 6, 11)
+        })
+    }
+    /// It with a first thin wash on it: each color nearly half way to white. `light` has
+    /// how light the color of a key is, of a hundred.
+    pub fn thin(&self, light: &HashMap<char, f64>) -> Sheet {
+        self.painted(|Paint(key, hue, nudge)| {
+            let is = light[&key] + f64::from(nudge);
+            Paint(key, hue, nudge + ((94.0 - is).max(0.0) * 0.42).round() as i32)
+        })
     }
     pub fn moved(&mut self, by: impl Fn(V) -> V) {
         for piece in &mut self.0 {

@@ -89,12 +89,12 @@ fn a_new_mill_takes_no_grain_from_an_older_one() {
     let patch = lane.town.patch(vec2(110.0, 1000.0), Some(vec2(700.0, 1380.0)));
     assert_eq!(patch.unfit, None);
     lane.town.sow(&patch, &mut Vec::new());
-    lane.wait(5.0);
+    lane.wait(11.0);
     let had = lane.serves(old);
     assert!(had > 40, "{had}");
     // Nearer to the field than the first.
     let new = lane.place(Building::Mill, vec2(-130.0, 1100.0));
-    lane.wait(5.0);
+    lane.wait(11.0);
     assert_eq!((lane.serves(old), lane.serves(new)), (had, lane.tuning.mill.own));
 }
 
@@ -140,7 +140,7 @@ fn what_is_built_while_time_stands_is_counted() {
     assert!(site.unfit.is_none() && world.town.gain(&site, &world.tuning).count > 0);
     world.town.place(&site, &mut Vec::new());
     let families = world.town.count().families;
-    for _ in 0..200 {
+    for _ in 0..400 {
         step(&mut world, (320, 200), false);
     }
     assert_eq!(world.town.count().families, families);
@@ -259,7 +259,7 @@ fn a_guildhall_makes_the_streets_about_it_better() {
     let gain = lane.town.gain(&hall, &lane.tuning);
     assert!(hall.unfit.is_none() && gain.count > 3, "{gain:?}");
     lane.town.place(&hall, &mut Vec::new());
-    lane.wait(3.0);
+    lane.wait(9.0);
     let homes = || lane.town.houses.iter().filter(|house| matches!(house.kind, Kind::Home(_)) && house.age == GROWING);
     assert!(homes().count() > 5 && homes().all(|house| house.room() == house.kind.room() + 1));
     assert!(homes().all(|house| house.held != Some(Need::Comfort)));
@@ -448,7 +448,7 @@ fn free_ground_is_counted_while_time_stands() {
     let mut events = Vec::new();
     let site = world.town.site(Building::Well, first, &world.tuning);
     world.town.place(&site, &mut events);
-    for _ in 0..200 {
+    for _ in 0..400 {
         step(&mut world, (320, 200), false);
     }
     assert_eq!((opens(&world, second), world.town.barren), (0, None));
@@ -486,7 +486,7 @@ fn a_field_beside_the_mill_that_asks_feeds_it() {
     lane.tuning.mill.own = 20;
     let old = lane.place(Building::Mill, vec2(-130.0, 400.0));
     let new = lane.place(Building::Mill, vec2(-130.0, 1300.0));
-    lane.wait(3.0);
+    lane.wait(9.0);
     let own = lane.tuning.mill.own;
     assert_eq!((lane.serves(old), lane.serves(new)), (own, own));
     let patch = lane.town.patch(vec2(110.0, 1000.0), Some(vec2(350.0, 1200.0)));
@@ -494,6 +494,48 @@ fn a_field_beside_the_mill_that_asks_feeds_it() {
     lane.town.sow(&patch, &mut Vec::new());
     lane.wait(1.0);
     assert!(lane.serves(old) == own && lane.serves(new) > own, "{} {}", lane.serves(old), lane.serves(new));
+}
+
+/// And so it does when the field is sown while that mill is still being drawn.
+#[test]
+fn a_field_waits_for_the_mill_that_is_being_built() {
+    let mut lane = Lane::new(1400.0);
+    lane.tuning.mill.own = 20;
+    let old = lane.place(Building::Mill, vec2(-130.0, 400.0));
+    lane.wait(9.0);
+    let new = lane.place(Building::Mill, vec2(-130.0, 1300.0));
+    lane.wait(1.0);
+    let patch = lane.town.patch(vec2(110.0, 1000.0), Some(vec2(350.0, 1200.0)));
+    lane.town.sow(&patch, &mut Vec::new());
+    lane.wait(2.0);
+    assert_eq!(lane.town.fields[0].to, None);
+    lane.wait(6.0);
+    assert!(lane.town.fields[0].to.is_some());
+    let own = lane.tuning.mill.own;
+    assert!(lane.serves(old) == own && lane.serves(new) > own, "{} {}", lane.serves(old), lane.serves(new));
+}
+
+/// A second well is told at once what it would give besides the first, which is still being
+/// drawn.
+#[test]
+fn a_building_that_is_begun_counts_in_what_another_would_give() {
+    let mut lane = Lane::new(700.0);
+    lane.wait(20.0);
+    let first = lane.town.site(Building::Well, vec2(130.0, 100.0), &lane.tuning);
+    assert!(lane.town.gain(&first, &lane.tuning).count > 0);
+    lane.town.place(&first, &mut Vec::new());
+    let again = lane.town.site(Building::Well, vec2(130.0, 450.0), &lane.tuning);
+    assert_eq!((again.unfit, lane.town.gain(&again, &lane.tuning).count), (None, 0));
+
+    // Nor is it told to open the free ground that the first will, all of which is in its reach.
+    let mut lane = Lane::new(700.0);
+    lane.town.houses.clear();
+    lane.wait(3.0);
+    let (first, second) = (vec2(130.0, 300.0), vec2(-130.0, 500.0));
+    let opens = |lane: &Lane| lane.town.gain(&lane.town.site(Building::Well, second, &lane.tuning), &lane.tuning).opens;
+    assert!(opens(&lane) > 0);
+    lane.place(Building::Well, first);
+    assert_eq!(opens(&lane), 0);
 }
 
 /// Where water is used up nobody comes for a better street, and no number is told.

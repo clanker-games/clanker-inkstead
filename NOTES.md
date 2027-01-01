@@ -12,6 +12,7 @@ v0.3, dated today, and commits nothing. -->
 ## Gameplay
 - A hamlet on a manuscript page, to move, turn and zoom around.
 - Draw footpaths, lanes and high streets, and houses are built along them by themselves.
+- Houses and buildings go up as a page is made: first drawn in ink, piece by piece from the foot, then washed with color. A building begins its work when it is painted, and a floor more is drawn on top of a house that stands.
 - Hardly two houses are alike: how wide a plot is, how deep, by what road and whether at a corner decides what is built on it.
 - Townhouses, shops, cottages with gardens and barns come by themselves.
 - Families need water, bread and work: place wells, mills and markets where they can walk to them. Wide roads are quicker to walk.

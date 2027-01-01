@@ -343,7 +343,7 @@ fn the_page_marks_the_houses_that_lack_water() {
     assert_eq!(tagged(&world, "mark"), homes * 2, "a round of paper and its rim each");
     assert!(tagged(&world, "ledger") > 0 && tagged(&world, "advice") > 0);
     let spot = at(-40.0, 95.0);
-    let (world, _) = play(&format!("well wait@{spot}:2 mouse_left@{spot}:2 wait@{spot}:90 mouse_right@{spot} wait:2"));
+    let (world, _) = play(&format!("well wait@{spot}:2 mouse_left@{spot}:2 wait@{spot}:400 mouse_right@{spot} wait:2"));
     assert_eq!(tagged(&world, "mark"), 0);
 }
 
@@ -457,7 +457,7 @@ fn time_stops_and_goes_faster() {
     }
     // What is built while it stands is seen, and nobody comes yet.
     let spot = at(-40.0, 95.0);
-    let (world, events) = play(&format!("pause wait well wait@{spot}:2 mouse_left@{spot}:2 wait@{spot}:200"));
+    let (world, events) = play(&format!("pause wait well wait@{spot}:2 mouse_left@{spot}:2 wait@{spot}:400"));
     let well = world.town.houses.iter().find(|house| house.kind == Kind::Well).expect("placed");
     assert_eq!(well.age, GROWING);
     assert!(!events.iter().any(|event| matches!(event, Event::HouseBegun { .. } | Event::FamilyCame { .. })));

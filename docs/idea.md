@@ -20,6 +20,7 @@ What the owner has said the game is, and what is still open. Add to it as things
 - The good things come first and the bad things after (2026-12-29): "while i want think like stoppages, maybe pestilence, robbers, ect long term, lets work on the "happy" path / peaceful stuff first. once all the "good" things are built, we can add the "bad" things to make gameplay be more intentional / have a challenge". Nothing that harms a town is built until the owner says so.
 - The good things, a list the agent made and the owner sent it to build in full that night, people first (2026-12-29): people in the streets, farms and food, squares and gardens, a page that fills in, hills, and along the way saving, stopping time and having it go faster, and sound.
 - The look of the menu Esc opens (2026-12-31): the illuminated page, picked from two mockups. Built the same day in `src/esc_menu.rs`; not seen in the window yet.
+- Buildings go up slowly, and are drawn in ink before they have color (2026-12-31): "the buildings should build more slowly and have the "ink drawing" before having color". How was the agent's choice, to be judged in the window: six seconds for 0.8, `build_time`; ink for a little under half of it, then a thin wash and the whole color, a piece at a time; a building gives nothing until it is painted, as before; and a floor more takes four seconds, on a house that keeps its color below. Houses are begun as often as before.
 
 ## Open
 

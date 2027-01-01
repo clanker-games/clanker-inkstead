@@ -254,7 +254,7 @@ fn houses_come_beside_a_road_until_it_is_full() {
     steps(&mut town, 10);
     assert_eq!(town.houses.len(), hamlet + 1);
     assert!(town.houses[hamlet].age < GROWING);
-    steps(&mut town, 1200);
+    steps(&mut town, 1500);
     assert!(town.full && town.houses.iter().all(|house| house.age == GROWING));
     // 1,000 units are three of the widest houses and most of a fourth, on each side,
     // or five of the narrowest.

@@ -109,6 +109,7 @@ pub struct Tuning {
     /// How much light walls throw on what is by them.
     pub bounce: f32,
     pub house_every: f32,
+    pub build_time: f32,
     pub river: bool,
     pub hills: bool,
     pub needs: bool,
@@ -523,7 +524,7 @@ impl Game for World {
         let times = PACES[self.pace_now()];
         if times == 0 {
             // What is built while time stands is seen and told of, though nobody comes to it.
-            self.town.build_up();
+            self.town.build_up(&self.tuning);
             if self.town.share == 0 || events.len() > before {
                 self.town.renew(&self.tuning);
             }

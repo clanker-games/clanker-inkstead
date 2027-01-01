@@ -9,9 +9,9 @@ use inkstead::curve::Curve;
 use inkstead::homes::{DEEP, DEEP_WING, FRONTS, Home, Kind, Room, Shape, Side};
 use inkstead::house_view::{dressed, parts, shape};
 use inkstead::needs::Building;
-use inkstead::shapes::SHAPES;
+use inkstead::shapes::{SHAPES, UNPAINTED};
 use inkstead::roads::{RoadSize, plan_along};
-use inkstead::town::{GROWING, House, Town};
+use inkstead::town::{GROWING, House, RAISING, Town};
 use inkstead::{Tuning, World};
 
 use crate::roads::flat;
@@ -163,6 +163,9 @@ fn every_mesh_of_a_house_is_in_one_shape_and_every_shape_is_in_some_house() {
                 let one = format!("{}{end}", shape.name);
                 assert!(*mesh == one || *mesh == format!("{one}_{k}"), "{mesh} is in {}", shape.name);
                 told.push(mesh.to_string());
+                // And as it is before it is painted.
+                let place = UNPAINTED.binary_search_by(|twins| twins.0.cmp(mesh)).expect("its twins");
+                told.extend(UNPAINTED[place].1.map(str::to_string));
             }
         }
     }
@@ -221,6 +224,116 @@ fn a_house_is_drawn_with_all_its_meshes_and_grows_to_its_size() {
         assert_eq!(has("leanto") || has("stair"), home.lean_to.is_some(), "{home:?}");
         assert!(!has("turret") || home.corner.is_some() && home.floors > 1 && !home.cover.is_straw());
     }
+}
+
+/// Each mesh has the same one in a thin wash and in lines alone: the same corners,
+/// triangles and strokes, in other paint.
+#[test]
+fn a_mesh_has_the_same_lines_before_it_is_painted() {
+    let assets = Assets::of::<World>().expect("the assets");
+    let all = SHAPES.iter().flat_map(|shape| shape.plain.iter().chain(shape.stone).chain(shape.skin));
+    let mut count = 0;
+    for name in all {
+        let place = UNPAINTED.binary_search_by(|twins| twins.0.cmp(name)).unwrap_or_else(|_| panic!("{name} has none"));
+        let mesh = assets.mesh(name).expect("a mesh");
+        for twin in UNPAINTED[place].1 {
+            let twin = assets.mesh(twin).expect("its twin");
+            assert!(mesh.corners() == twin.corners(), "{name}");
+            assert_eq!(mesh.triangles().len(), twin.triangles().len(), "{name}");
+            assert_eq!(mesh.strokes().len(), twin.strokes().len(), "{name}");
+        }
+        count += 1;
+    }
+    assert_eq!(count, UNPAINTED.len());
+}
+
+/// How far a mesh is: 1 in its lines, 2 with a thin wash and 3 painted.
+fn stage_of(name: &str) -> (&str, u32) {
+    let twin = |k: usize| UNPAINTED.iter().find(|twins| twins.1[k] == name);
+    match (twin(1), twin(0)) {
+        (Some(twins), _) => (twins.0, 1),
+        (_, Some(twins)) => (twins.0, 2),
+        _ => (name, 3),
+    }
+}
+
+#[test]
+fn a_house_is_drawn_in_ink_from_end_to_end_before_it_has_any_color() {
+    let some = kinds().into_iter().step_by(601).chain(Building::ALL.map(|building| (building.kind(), 7)));
+    for (kind, id) in some {
+        let whole = drawn(kind, id, GROWING).len();
+        let mut had: std::collections::BTreeMap<&str, u32> = Default::default();
+        let (mut inked, mut thin) = (false, false);
+        for age in (0..=GROWING).step_by(GROWING as usize / 40) {
+            let now = drawn(kind, id, age);
+            let stages: Vec<(&str, u32)> = now.iter().map(|mesh| stage_of(mesh.0)).collect();
+            if stages.iter().any(|&(_, stage)| stage > 1) {
+                assert!(inked && now.len() == whole, "{kind:?} has color before all its lines");
+            }
+            inked |= now.len() == whole && stages.iter().all(|&(_, stage)| stage == 1);
+            thin |= stages.iter().any(|&(_, stage)| stage == 2);
+            // Lines on paper throw no shadow.
+            assert!(now.iter().zip(&stages).all(|(mesh, &(_, stage))| stage > 1 || !mesh.3 && !mesh.2));
+            // A shape it has twice, such as two dormers, by the one that is behind.
+            let mut least: std::collections::BTreeMap<&str, u32> = Default::default();
+            for (name, stage) in stages {
+                let at = least.entry(name).or_insert(stage);
+                *at = stage.min(*at);
+            }
+            if now.len() == whole {
+                for (name, stage) in least {
+                    let before = had.insert(name, stage).unwrap_or(0);
+                    assert!(before <= stage, "{kind:?}: {name} loses its color");
+                }
+            }
+        }
+        assert!(inked && thin, "{kind:?}");
+    }
+}
+
+#[test]
+fn a_floor_more_is_drawn_on_a_house_that_stands() {
+    let (kind, id) = (kinds().into_iter())
+        .find(|(kind, _)| matches!(kind, Kind::Home(home) if home.floors == 3 && home.wing))
+        .expect("one of three floors");
+    let mut town = World::new(1, flat()).town;
+    let mut names = |families, age| -> Vec<&'static str> {
+        town.houses = vec![House { age, families, ..House::new(id, kind, Vec2::ZERO) }];
+        let mut list = DrawList::new();
+        inkstead::house_view::draw(&town, &mut list);
+        let of = list.tagged("house").map(|command| match command.op {
+            Op::Solid { name, .. } => name,
+            _ => panic!("{command:?}"),
+        });
+        of.collect()
+    };
+    let begun = names(3, GROWING - RAISING + 10);
+    assert!(begun.iter().any(|name| name.starts_with("ground_") && stage_of(name).1 == 3), "{begun:?}");
+    assert!(begun.iter().filter(|name| name.starts_with("upper_")).any(|name| stage_of(name).1 == 3), "{begun:?}");
+    assert!(!begun.iter().any(|name| name.starts_with("roof_") && stage_of(name).1 > 1), "{begun:?}");
+    // One that nobody lives in yet is new from its foot.
+    assert!(names(0, GROWING / 5).iter().all(|name| stage_of(name).1 == 1));
+}
+
+#[test]
+fn a_building_takes_its_time_and_one_of_an_old_save_is_whole() {
+    let tuning = Tuning { build_time: 6.0, ..flat() };
+    let mut town = World::new(1, flat()).town;
+    town.houses = vec![House::new(900, Kind::Well, Vec2::ZERO)];
+    for _ in 0..359 {
+        town.build_up(&tuning);
+    }
+    assert!(town.houses[0].age < GROWING);
+    town.build_up(&tuning);
+    assert_eq!(town.houses[0].age, GROWING);
+
+    // The first release had its steps as `age`, 48 for the whole of it.
+    let mut kept = serde_json::to_value(House::new(1, Kind::Well, Vec2::ZERO)).expect("plain data");
+    let fields = kept.as_object_mut().expect("its fields");
+    fields.remove("built").expect("how far it is");
+    fields.insert("age".to_string(), 48.into());
+    let house: House = serde_json::from_value(kept).expect("it loads");
+    assert_eq!(house.age, GROWING);
 }
 
 /// A turret stands by the other road, and a lean-to away from it.

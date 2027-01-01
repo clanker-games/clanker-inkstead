@@ -43,7 +43,7 @@ mod well;
 mod windmill;
 mod yard;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::f64::consts::{PI, TAU};
 use std::path::Path;
 
@@ -282,7 +282,31 @@ fn ground() -> String {
 /// The meshes of each shape: the plain ones, those with a surface of stones, and those
 /// on one slope of its roof.
 #[derive(Default)]
-struct Shapes(BTreeMap<String, [Vec<String>; 3]>);
+struct Shapes {
+    all: BTreeMap<String, [Vec<String>; 3]>,
+    /// Of each mesh, the one with a thin wash and the one with none.
+    unpainted: BTreeMap<String, [String; 2]>,
+    /// How light the color of each key of the palette is, of a hundred.
+    light: HashMap<char, f64>,
+}
+
+/// How light each color of the palette is, as a nudge counts it.
+fn light_of(palette: &str) -> HashMap<char, f64> {
+    let of = |line: &str| {
+        let mut words = line.split_whitespace();
+        let key = words.next()?.chars().next()?;
+        let hex = u32::from_str_radix(words.nth(1)?.strip_prefix('#')?, 16).ok()?;
+        let parts = [hex >> 16, hex >> 8 & 255, hex & 255];
+        let (least, most) = (parts.iter().min()?, parts.iter().max()?);
+        Some((key, f64::from(least + most) / 5.1))
+    };
+    palette.lines().filter(|line| !line.starts_with('#')).filter_map(of).collect()
+}
+
+/// The names of the meshes in a text.
+fn named(text: &str) -> Vec<String> {
+    text.lines().filter_map(|line| line.strip_prefix("solid ")).map(str::to_string).collect()
+}
 
 impl Shapes {
     /// Writes a part of a shape, which its name tells: NAME_stone takes stones, NAME_skin
@@ -298,8 +322,19 @@ impl Shapes {
             (_, Some(shape)) => (shape, 2),
             _ => (name, 0),
         };
-        let meshes = text[before..].lines().filter_map(|line| line.strip_prefix("solid "));
-        self.0.entry(shape.to_string()).or_default()[part].extend(meshes.map(str::to_string));
+        let meshes = named(&text[before..]);
+        // The same triangles and lines are cut into the same meshes.
+        let mut twin = |of: &str, sheet: Sheet| {
+            let before = text.len();
+            write(&format!("{name}_{of}"), &sheet, text);
+            named(&text[before..])
+        };
+        let (thin, bare) = (twin("thin", sheet.thin(&self.light)), twin("bare", sheet.bare()));
+        assert!(meshes.len() == thin.len() && meshes.len() == bare.len(), "{name}");
+        for ((mesh, thin), bare) in meshes.iter().zip(thin).zip(bare) {
+            self.unpainted.insert(mesh.clone(), [thin, bare]);
+        }
+        self.all.entry(shape.to_string()).or_default()[part].extend(meshes);
     }
 
     fn building(&mut self, name: &str, mut it: House, stone: bool) -> String {
@@ -333,7 +368,11 @@ fn main() {
             text.lines().count()
         );
     };
-    let mut all = Shapes::default();
+    let palette = std::fs::read_to_string(root.join("assets/palette.txt")).expect("the palette");
+    let mut all = Shapes {
+        light: light_of(&palette),
+        ..Shapes::default()
+    };
     let plain = KINDS.iter().map(|kind| (kind.name, house(kind), kind.base.0 == 's'));
     let great = [
         (guildhall::NAME, guildhall::building()),
@@ -425,8 +464,13 @@ fn main() {
     save("hills.mesh", "Crags of rock and grass, and what grows on them.", &far);
 
     let mut table = String::from(SHAPES);
-    for (shape, [plain, stone, skin]) in &all.0 {
+    for (shape, [plain, stone, skin]) in &all.all {
         table += &format!("    Shape {{ name: {shape:?}, plain: &{plain:?}, stone: &{stone:?}, skin: &{skin:?} }},\n");
+    }
+    table += "];\n";
+    table += UNPAINTED;
+    for (mesh, twins) in &all.unpainted {
+        table += &format!("    ({mesh:?}, {twins:?}),\n");
     }
     put(&root.join("src/shapes.rs"), &(table + "];\n" + &painted + "];\n"));
 }
@@ -446,6 +490,14 @@ pub struct Shape {
 
 #[rustfmt::skip]
 pub const SHAPES: &[Shape] = &[
+";
+
+/// The head of the table of what the meshes are before they are painted.
+const UNPAINTED: &str = "
+/// Of each mesh of the shapes, in the order of their names, the same with a first thin
+/// wash on it, and with its lines alone on bare paper.
+#[rustfmt::skip]
+pub const UNPAINTED: &[(&str, [&str; 2])] = &[
 ";
 
 /// The head of the table of what is painted flat on the page.

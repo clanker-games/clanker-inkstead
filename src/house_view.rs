@@ -8,8 +8,8 @@ use std::f32::consts::PI;
 use engine::prelude::*;
 
 use crate::homes::{Cover, Home, Kind, Shape, Side};
-use crate::shapes::SHAPES;
-use crate::town::{GROWING, House, Town};
+use crate::shapes::{SHAPES, UNPAINTED};
+use crate::town::{GROWING, House, RAISING, Town};
 use crate::view::{chance, either};
 
 /// Where the sails of a windmill turn.
@@ -473,10 +473,62 @@ fn home(it: &Home, id: u32, comforts: u32) -> Vec<Part> {
     builder.parts
 }
 
-/// How large a house is drawn: it springs up from its foot as it is built.
-fn size_of(house: &House) -> f32 {
-    let left = 1.0 - house.age as f32 / GROWING as f32;
-    house.scale * (1.0 - 0.9 * left * left * left)
+/// The part of the time a house is built in that it is drawn in ink, and the part of that
+/// which one mesh takes to rise. The rest is for its color, a thin wash and then the whole.
+const INKED: f32 = 0.45;
+const RISES: f32 = 0.3;
+const WASHED: f32 = 0.25;
+
+/// How a mesh of a house that is being built is drawn.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Stage {
+    /// In its lines alone, and how much of its size it has.
+    Ink(f32),
+    Thin,
+    Whole,
+}
+
+/// The stage of a mesh when `done` of the building is over, by its places among `many` in
+/// the order they are drawn in and in that they are painted in. None is before its first
+/// line.
+fn stage(done: f32, [drawn, painted]: [usize; 2], many: usize) -> Option<Stage> {
+    if done >= 1.0 {
+        return Some(Stage::Whole);
+    }
+    // How far it is, in a time of its own that begins at its turn.
+    let far = |done: f32, place: usize, takes: f32| {
+        (done - place as f32 / many.max(1) as f32 * (1.0 - takes)) / takes
+    };
+    let risen = far(done / INKED, drawn, RISES);
+    let wash = far((done - INKED) / (1.0 - INKED), painted, WASHED);
+    if risen < 0.0 {
+        None
+    } else if wash < 0.0 {
+        let left = 1.0 - risen.min(1.0);
+        Some(Stage::Ink(1.0 - 0.9 * left * left * left))
+    } else if wash < 1.0 {
+        Some(Stage::Thin)
+    } else {
+        Some(Stage::Whole)
+    }
+}
+
+/// How much of its building is over, and the height over which it is being built: a
+/// house with families in it is having a floor more, and what is under that stands.
+fn building(house: &House) -> (f32, f32) {
+    let left = (GROWING - house.age.min(GROWING)) as f32;
+    match house.kind {
+        Kind::Home(home) if house.families > 0 && home.floors > 1 => {
+            (1.0 - left / RAISING as f32, 100.0 + 84.0 * f32::from(home.floors - 2))
+        }
+        _ => (1.0 - left / GROWING as f32, 0.0),
+    }
+}
+
+/// A mesh with a thin wash, and with its lines alone.
+fn unpainted(mesh: &str) -> Option<[&'static str; 2]> {
+    let place = UNPAINTED.binary_search_by(|twins| twins.0.cmp(mesh)).ok()?;
+    Some(UNPAINTED[place].1)
 }
 
 /// How a mesh is drawn, and then where: what is of one mesh is drawn one after another,
@@ -495,9 +547,15 @@ pub fn draw(town: &Town, d: &mut DrawList) {
 pub fn draw_houses(houses: &[House], wind: f32, d: &mut DrawList) {
     // Where each mesh is: its place, its turn, its scale and its house.
     type Places = Vec<(Vec3, Turn3, f32, u32)>;
+    type Drawn = (Way, &'static str, Vec3, Turn3, Option<[usize; 2]>);
     let mut all: BTreeMap<(Way, &'static str), Places> = BTreeMap::new();
+    // The meshes of one house, in the order they are drawn and painted in, with which
+    // places each has in that, if it is being built.
+    let mut meshes: Vec<Drawn> = Vec::new();
     for house in houses {
-        let size = size_of(house);
+        let size = house.scale;
+        let (done, over) = building(house);
+        let mut many = 0;
         // The buildings that are always the same lean in their own shapes.
         let lean = if matches!(house.kind, Kind::Home(_)) { 0.012 } else { 0.0 };
         let stands = Turn3::about_z(house.facing)
@@ -518,18 +576,40 @@ pub fn draw_houses(houses: &[House], wind: f32, d: &mut DrawList) {
                 let round = wind + chance(house.id, 3) * PI;
                 turn = turn * Turn3::about(vec3(0.0, 1.0, 0.0), round);
             }
-            let mut add = |way: Way, meshes: &[&'static str], turn: Turn3| {
-                for mesh in meshes {
-                    all.entry((way, mesh)).or_default().push((at, turn, size, house.id));
+            let new = done < 1.0 && part.at.z >= over;
+            let mut roof = None;
+            let mut add = |way: Way, of: &[&'static str]| {
+                for mesh in of {
+                    // The tiles of a roof are drawn after it, and painted with it.
+                    let with = if way == Way::Skin { roof.unwrap_or(many) } else { many };
+                    let place = new.then_some([many, with]);
+                    roof = roof.or((way == Way::Plain).then_some(many));
+                    many += usize::from(new);
+                    meshes.push((way, mesh, at, turn, place));
+                    if way == Way::Skin && shape.skin.contains(mesh) {
+                        // What covers the one slope of a roof covers the other, half round.
+                        meshes.push((way, mesh, at, turn * Turn3::about_z(PI), place));
+                    }
                 }
             };
             // The lines where a wing meets its house are nothing that casts a shadow.
             let lines = part.shape.starts_with("wing_joint") || part.shape.starts_with("wing_valley");
-            add(if lines { Way::Skin } else { Way::Plain }, shape.plain, turn);
-            add(Way::Stone, shape.stone, turn);
-            // What covers the one slope of a roof covers the other, half round.
-            add(Way::Skin, shape.skin, turn);
-            add(Way::Skin, shape.skin, turn * Turn3::about_z(PI));
+            // From the foot up: the stone, what is on it, and the cover of the roof.
+            add(Way::Stone, shape.stone);
+            add(if lines { Way::Skin } else { Way::Plain }, shape.plain);
+            add(Way::Skin, shape.skin);
+        }
+        for (way, mesh, at, turn, place) in meshes.drain(..) {
+            let stage = place.map_or(Some(Stage::Whole), |place| stage(done, place, many));
+            let twins = || unpainted(mesh).unwrap_or([mesh; 2]);
+            let (way, mesh, size) = match stage {
+                None => continue,
+                // Lines on paper have no stones yet, and throw no shadow.
+                Some(Stage::Ink(part)) => (Way::Skin, twins()[1], size * part),
+                Some(Stage::Thin) => (way, twins()[0], size),
+                Some(Stage::Whole) => (way, mesh, size),
+            };
+            all.entry((way, mesh)).or_default().push((at, turn, size, house.id));
         }
     }
     for ((way, mesh), places) in all {

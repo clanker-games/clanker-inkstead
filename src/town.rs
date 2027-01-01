@@ -18,7 +18,7 @@ use crate::fields::{Field, Patch};
 use crate::hills::Hills;
 use crate::ground::{Slab, from_middle, grown};
 use crate::homes::{DEEP, DEEP_WING, FRONTS, Kind, Room, Side};
-use crate::needs::{Building, Door, Met, Need, Rank, Reach, Walks, Wants, better, families, supply};
+use crate::needs::{Building, Door, Met, Need, Rank, Reach, Supply, Walks, Wants, better, families, supply};
 use crate::purse::Purse;
 use crate::roads::{self, LEAST, Plan, ROAD_REACH, Road, RoadSize, Way};
 use crate::river::{River, WATER};
@@ -40,8 +40,11 @@ const BACK: f32 = 24.0;
 /// How far apart the places along a road are that are tried for a house.
 const TRY: f32 = 12.0;
 
-/// The steps from a house's first line to the whole of it.
-pub const GROWING: u32 = 48;
+/// What a house's age comes to, from its first line to the last of its color, in
+/// `build_time` seconds of `tuning.toml`.
+pub const GROWING: u32 = 3600;
+/// The part of it that a floor more takes.
+pub const RAISING: u32 = 2400;
 /// The steps from one sharing out of what the buildings give to the next.
 const SHARE: u32 = 30;
 /// The steps it is told for that the town is a village or a town.
@@ -60,7 +63,9 @@ pub struct House {
     pub gate: Option<Vec2>,
     /// How large it is, near 1.
     pub scale: f32,
-    /// The steps since it was begun, up to [`GROWING`].
+    /// How far it is built, up to [`GROWING`]. In a save it has a name of its own, since in
+    /// those of the first release `age` was in steps: a house of theirs is whole.
+    #[serde(rename = "built", default = "whole")]
     pub age: u32,
     /// The families that live in it.
     pub families: u32,
@@ -82,6 +87,10 @@ pub struct House {
     pub placed: u32,
 }
 
+fn whole() -> u32 {
+    GROWING
+}
+
 impl House {
     pub fn new(id: u32, kind: Kind, at: Vec2) -> House {
         House {
@@ -101,6 +110,11 @@ impl House {
             paid: 0,
             placed: 0,
         }
+    }
+
+    /// Whether it is a building that gives nothing yet, since it is still being built.
+    pub fn is_begun(&self) -> bool {
+        self.age < GROWING && Building::of(self.kind).is_some()
     }
 
     /// A place on the road before its door.
@@ -666,15 +680,15 @@ impl Town {
     }
 
     /// Each house that is being built is a step further.
-    pub fn build_up(&mut self) {
-        for house in &mut self.houses {
-            house.age += 1;
+    pub fn build_up(&mut self, tuning: &Tuning) {
+        let more = (GROWING as f32 * DT / tuning.build_time.max(DT)).round().max(1.0) as u32;
+        for house in self.houses.iter_mut().filter(|house| house.age < GROWING) {
+            house.age = (house.age + more).min(GROWING);
             if house.age == GROWING && Building::of(house.kind).is_some() {
                 self.full = false;
                 // What it gives is shared out at once.
                 self.share = 0;
             }
-            house.age = house.age.min(GROWING);
         }
     }
 
@@ -686,7 +700,7 @@ impl Town {
         if tuning.money {
             self.purse.step();
         }
-        self.build_up();
+        self.build_up(tuning);
         self.share = self.share.saturating_sub(1);
         if self.share == 0 {
             self.share = SHARE;
@@ -797,9 +811,13 @@ impl Town {
         plots.iter().map(of).collect()
     }
 
-    /// Finds for each new field the mill that asks for its grain.
+    /// Finds for each new field the mill that asks for its grain. One with a mill in reach
+    /// that is still being built waits for it, since it may be that which will ask.
     fn sort_out_fields(&mut self, tuning: &Tuning) {
-        while let Some(k) = self.fields.iter().position(|field| field.to.is_none()) {
+        for k in 0..self.fields.len() {
+            if self.fields[k].to.is_some() || self.waits_for_a_mill(k, tuning) {
+                continue;
+            }
             // As all is without it.
             let field = self.fields.remove(k);
             let reach = self.reach(&self.houses, tuning);
@@ -821,6 +839,37 @@ impl Town {
             let to = Some(to.map_or(0, |(_, id)| id));
             self.fields.insert(k, Field { to, ..field });
         }
+    }
+
+    /// The town as if each building that is begun stood, for what another would give of
+    /// `need`. The free ground is not looked over anew, which takes long: what wants the need
+    /// and has it in reach by then is left out.
+    pub fn with_all_built(&self, need: Need, tuning: &Tuning) -> Town {
+        let mut soon = self.clone();
+        for house in soon.houses.iter_mut().filter(|house| house.is_begun()) {
+            house.age = GROWING;
+        }
+        soon.sort_out_fields(tuning);
+        let (_, supply) = soon.tell_houses(tuning);
+        let walks = Walks::new(&soon.roads, tuning);
+        let by = with_some_left(&soon.houses, need, &supply.left, &walks, tuning);
+        soon.wanting.retain(|place| {
+            let to = walks.door(&place.house()).filter(|_| place.need == need);
+            !to.is_some_and(|to| by.iter().any(|(door, far, reach)| walks.between(*door, far, to) <= *reach))
+        });
+        soon
+    }
+
+    fn waits_for_a_mill(&self, field: usize, tuning: &Tuning) -> bool {
+        let is_mill = |house: &&House| Building::of(house.kind).is_some_and(Building::is_mill);
+        let mut begun = self.houses.iter().filter(|house| house.is_begun()).filter(is_mill).peekable();
+        if begun.peek().is_none() {
+            return false;
+        }
+        let walks = Walks::new(&self.roads, tuning);
+        let Some(gate) = walks.gate(self.fields[field].gate) else { return false };
+        let far = walks.far(gate, tuning.field.reach);
+        begun.filter_map(|mill| walks.door(mill)).any(|door| walks.between(gate, &far, door) <= tuning.field.reach)
     }
 
     /// Whether a house there would drive nobody out, or what there is too little of.
@@ -850,6 +899,18 @@ impl Town {
             return;
         }
         self.sort_out_fields(tuning);
+        let (reach, supply) = self.tell_houses(tuning);
+        // And what the free ground wants, with a chance of its own, since the town's is not
+        // to go otherwise for it.
+        self.look(tuning, &mut Rng::new(u64::from(self.clock)));
+        self.purse.rate = self.rate_now(tuning);
+        self.ask_for_grain(&reach, &supply.left, tuning);
+        // And in full as soon as time goes on.
+        self.share = 1;
+    }
+
+    /// The same of the houses alone, which is quick.
+    fn tell_houses(&mut self, tuning: &Tuning) -> (Reach, Supply) {
         let families = families(&self.houses);
         let wants = self.rank.wants();
         let reach = self.reach(&self.houses, tuning);
@@ -864,13 +925,7 @@ impl Town {
                 house.held = house.held.and_then(|_| reach.one_more(&mut supply.clone(), &mut families.clone(), k).err());
             }
         }
-        // And what the free ground wants, with a chance of its own, since the town's is not
-        // to go otherwise for it.
-        self.look(tuning, &mut Rng::new(u64::from(self.clock)));
-        self.purse.rate = self.rate_now(tuning);
-        self.ask_for_grain(&reach, &supply.left, tuning);
-        // And in full as soon as time goes on.
-        self.share = 1;
+        (reach, supply)
     }
 
     /// Of which mills, that have too little bread `left`, there is somebody in reach who lacks
@@ -1004,8 +1059,8 @@ impl Town {
             {
                 home.floors += 1;
                 house.since = 0;
-                // It springs up a little.
-                house.age = GROWING - 20;
+                // The new floor and the roof are drawn and painted anew.
+                house.age = GROWING - RAISING;
                 events.push(Event::HouseRaised { id: house.id, floors: home.floors });
             }
         }

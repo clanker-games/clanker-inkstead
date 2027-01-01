@@ -295,10 +295,14 @@ impl Town {
     }
 
     /// The houses that would have what a building gives and have not now, and how many
-    /// families they are.
+    /// families they are. What is still being built counts as if it stood, or a second well
+    /// placed right after the first would be told to give what the first is about to.
     pub fn gain(&self, site: &Site, tuning: &Tuning) -> Gain {
         if site.unfit.is_some() || !tuning.needs {
             return Gain::default();
+        }
+        if self.houses.iter().any(House::is_begun) {
+            return self.with_all_built(site.building.gives(), tuning).gain(site, tuning);
         }
         let mut houses: Vec<House> =
             self.houses.iter().filter(|house| !site.gone.contains(&house.id)).cloned().collect();

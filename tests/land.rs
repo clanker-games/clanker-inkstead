@@ -99,7 +99,7 @@ fn a_mill_grinds_the_grain_of_the_fields_in_its_reach() {
     let tuning = milled(20);
     let (mut town, _) = town(&tuning);
     place(&mut town, Building::Mill, vec2(-130.0, 300.0), &tuning);
-    wait(&mut town, &tuning, 5.0);
+    wait(&mut town, &tuning, 11.0);
     // Nobody lacks bread, so it asks for no grain.
     assert_eq!((bread(&town, &tuning), town.hungry), (20, 0));
     // 8 by 6 squares, at 1.6 a family.
@@ -113,10 +113,10 @@ fn a_mill_grinds_the_grain_of_the_fields_in_its_reach() {
     let grain = patch.field.grain(&tuning);
     assert!(grain > 40, "{grain}");
     town.sow(&patch, &mut Vec::new());
-    wait(&mut town, &tuning, 5.0);
+    wait(&mut town, &tuning, 11.0);
     assert_eq!((bread(&town, &tuning), town.hungry), (70, 0));
     place(&mut town, Building::Mill, vec2(130.0, 500.0), &tuning);
-    wait(&mut town, &tuning, 5.0);
+    wait(&mut town, &tuning, 11.0);
     assert_eq!(bread(&town, &tuning), (40 + 30 + grain).min(140));
     // Without it, and with it out of reach.
     town.leave(field, &mut Vec::new());
@@ -279,7 +279,7 @@ fn a_better_street_has_room_for_more() {
     assert!(gain.count > 0 && gain.count as usize == gain.houses.len(), "{gain:?}");
     town.place(&site, &mut Vec::new());
     let ids: Vec<u32> = town.houses.iter().map(|house| house.id).collect();
-    wait(&mut town, &tuning, 4.0);
+    wait(&mut town, &tuning, 10.0);
     let better: Vec<&House> = town.houses.iter().filter(|house| house.comforts > 0 && ids.contains(&house.id)).collect();
     assert!(better.len() >= gain.houses.len(), "{} and {}", better.len(), gain.houses.len());
     assert!(better.iter().all(|house| house.room() == house.kind.room() + 1 && house.met.has(Need::Comfort)));
